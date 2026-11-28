@@ -115,7 +115,7 @@ def get_my_profile_session(request: HttpRequest):
     return get_object_or_404(Profile, user_id=request.user.id)
 
 
-@router.post("/session/logout", response={204: None})
+@router.post("/session/logout", response={204: None}, auth=django_auth)
 def session_logout(request: HttpRequest):
     auth.logout(request)
     return Status(204, None)

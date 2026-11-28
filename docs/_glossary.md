@@ -151,3 +151,9 @@
 | `logout()` | `django.contrib.auth.logout(request)` | 「この人をログアウトさせて」と頼む命令。`django_session` の控えを消し、返事で Cookie を捨てさせる | MX session-auth-2 |
 | 204 No Content | HTTP 204 | 「うまくいった。返す中身は無い」。Ninja では `response={204: None}` と `Status(204, None)` | MX session-auth-2 |
 | `_auth_user_hash` | セッションの認証ハッシュ（session auth hash） | ログイン時に控えへ書く、合言葉から作ったしるし。合言葉を変えると合わなくなり、そのセッションは使えなくなる | MX session-auth-2 |
+| CSRF トークン | CSRF token（Cookie の `csrftoken`） | 本人のページだけが中身を読める札。POST のときに `X-CSRFToken` へ写して送り、Cookie の札と合えば本人と分かる | MX session-auth-3 |
+| `X-CSRFToken` | CSRF トークンのヘッダー（`CSRF_HEADER_NAME`） | Cookie の札の中身を、本人が写して送る欄。ほかのサイトは中身を読めないので写せない | MX session-auth-3 |
+| Origin | Origin ヘッダー | どのサイトのページから送ったかを、ブラウザが書く欄。Django は自分のサイトと合わない POST を止める | MX session-auth-3 |
+| ログイン CSRF | login CSRF | ほかのサイトが、悪い人のアカウントであなたをログインさせる攻撃。ログインにも札を求めて防ぐ | MX session-auth-3 |
+| `decorate_view` | `ninja.decorators.decorate_view` | Ninja の窓口に、Django の飾り（`csrf_protect` など）を付ける台 | MX session-auth-3 |
+| `csrf_protect` / `ensure_csrf_cookie` | `django.views.decorators.csrf` | `csrf_protect` は札を確かめる飾り（`csrf_exempt` の反対）。`ensure_csrf_cookie` は返事に札を必ず付ける飾り | MX session-auth-3 |

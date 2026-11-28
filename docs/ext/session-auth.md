@@ -757,3 +757,408 @@ POST /api/auth/session/logout -> 403 (3.4 ms)
 🩺 詰まったら: Q1 動いてる？ / Q2 何て言ってる？ / Q3 呼んだら返事は来る？ のどれから聞く？
 ❓ 分からない言葉があれば `?: <言葉>` と送ってください。そこだけ説明して、`docs/_glossary.md` に追記します。
 ▶ **次**: `MX: session-auth 3` — ほかのサイトから、こっそり POST させられたら？（CSRF）
+
+---
+
+## session-auth-3: ほかのサイトから、こっそり POST させられたら？（CSRF）
+
+**❓ この回の問い**: session-auth-2 の 🧪 で、ログアウトに `auth=django_auth` を付けたら、ログイン済みなのに 403（`CSRF token missing`）になった。GET では何も言われなかったのに。
+→ **Cookie はブラウザが勝手に付けて送る。ほかのサイトが、あなたのブラウザにこっそり POST させたら？ どう見分ける？**
+
+**作るもの**: (1) 札（CSRF トークン）を見せないと通らないログアウト (2) 札をもらう API（`GET /api/auth/session/csrf`）と、札が無いと通らないログイン
+**重要度**: 🔴 毎日使う — Cookie でログインする Web アプリなら、必ず要る守り。Django のフォームの `{% csrf_token %}` も、この札
+**前ステップとの接続**: session-auth-2 の 🧪 で付けた `auth=django_auth` を、今回は本当に付ける
+
+> 🧒 **かみくだくと**: **CSRF**（シーエスアールエフ）は、ほかのサイトが、あなたのブラウザを使って勝手に送信させる攻撃。ブラウザは Cookie を**勝手に**付けるので、サーバーからは本人が送ったように見える。
+> 守り方は、**Cookie とは別に、本人しか知らない札をもう1枚見せてもらう**こと。
+
+### 準備（毎回）
+
+session-auth-1 と同じ。
+
+### 🔁 前回の思い出し
+
+第1部の 6-5 で、`csrf_exempt` を付けて CSRF の検査を外した。そのとき「本番では」に何と書いてあった？（「分からない」でよい）
+
+<details><summary>答え</summary>
+
+「**Cookie でログインする API なら外さない**」。第1部は、だれでも書ける API なので、外しても失うものが無かった。
+今は Cookie でログインする API を作った。だから、今日はこの守りを**付ける**側に回ります。
+
+</details>
+
+### 🧭 全体の中のいま
+
+```
+curl → 【ミドルウェア（CsrfViewMiddleware）】→ 案内表 → Ninja → 【認証係 django_auth（POST なら札も見る）】→ ビュー → ORM → MySQL
+```
+
+🖼️ `docs/visual/django-inside.html` で「session-auth-3」を押す。「▶ ほかのサイトから POST させられる」を流して、どこで止まるかを見る。
+
+### 🗺️ 今日の地図
+
+```
+① ログアウトに札を求める     accounts/api.py   auth=django_auth → 札なし 403、札あり 204
+② 攻撃をまねしてみる         コマンドだけ       札なし・よそのサイト・ちがう札 → どれも 403
+③ ログインにも札を求める     accounts/api.py   札をもらう API + @decorate_view(csrf_protect)
+```
+
+### 🛠️ 先に自分で決める
+
+悪いサイト（`evil.example`）は、あなたのブラウザに `localhost:8000` へ POST させられる。ブラウザは Cookie を付けて送る。でも、悪いサイトにも**できないこと**がある。どれ？
+
+- **A**: POST を送らせること
+- **B**: あなたのブラウザにある `localhost:8000` の Cookie の**中身を読む**こと
+- **C**: Cookie を付けさせること
+
+<details><summary>考え方</summary>
+
+**B**。ブラウザは、ほかのサイトの Cookie の中身を読ませません。A と C は、できてしまいます（だから攻撃になる）。
+
+そこで Django は、Cookie の `csrftoken`（札）の**中身を**、ヘッダー `X-CSRFToken` に**写して**送ってもらいます。中身を読めるのは本人のページだけなので、写せるのも本人だけ。「Cookie の札」と「写した札」が合えば、本人のページから来たと分かります。
+
+</details>
+
+### session-auth-3-0. このステップの初出
+
+**HTTP**: `X-CSRFToken`（写した札） / `Origin`（どのサイトから来たか）
+**Django / Ninja**: `decorate_view`（Ninja の窓口に、Django の飾りを付ける）と、その中で使う `csrf_protect`・`ensure_csrf_cookie`
+
+---
+
+### チャンク①: ログアウトに札を求める（`accounts/api.py`）
+
+**🤔 先に考える**: session-auth-2 の 🧪 で 403 になった。札を写して送れば、204 になるはず。札（`csrftoken`）は、どこにある？（session-auth-1 の `Set-Cookie` を思い出す）
+
+<details><summary>答え</summary>
+
+ログインの返事の `Set-Cookie: csrftoken=...`。curl の `-c` で、ファイルにしまってあります。
+
+</details>
+
+**🎯 書くもの**: `session_logout` の飾りに `auth=django_auth` を足す（session-auth-2 の 🧪 と同じ1か所）。今度は戻さない。
+
+**✍️ 自分で書く**（1か所だけなので、日本語だけで書く）
+
+<details><summary>答え合わせ（差分。前後2行つき）</summary>
+
+```diff
+-@router.post("/session/logout", response={204: None})
++@router.post("/session/logout", response={204: None}, auth=django_auth)
+ def session_logout(request: HttpRequest):
+     auth.logout(request)
+```
+
+</details>
+
+**▶️ 確かめる**: 札なしと、札ありで1回ずつ。
+
+```bash
+B=localhost:8000/api/auth
+C=/tmp/session-taro.txt
+curl -s -c $C -X POST $B/session/login -H 'Content-Type: application/json' \
+  -d '{"username": "basic-taro", "password": "pass12345"}' -o /dev/null
+grep csrftoken $C
+T=$(grep csrftoken $C | cut -f7)
+curl -s -b $C -X POST $B/session/logout -w ' %{http_code}\n'
+curl -s -b $C -c $C -X POST $B/session/logout -H "X-CSRFToken: $T" -w ' %{http_code}\n'
+curl -s -b $C $B/me-session -w ' %{http_code}\n'
+```
+
+```
+localhost	FALSE	/	FALSE	1827287480	csrftoken	VpBwdo7wz2kOJxEqSMtkkk0bEb6UgQLL
+{"detail": "CSRF check Failed"} 403
+ 204
+{"detail": "Unauthorized"} 401
+```
+
+✅ 検証済み: Python 3.14.3 / Django 5.2.17 / django-ninja 1.7.1（DB は SQLite で確認。札の文字は、ちがってよい）
+
+ファイルの1行は、タブで区切られた7つの欄です。7つ目が札の中身。`cut -f7` で、それだけを取り出しました。
+
+**🔎 答えの見つけ方**: 403 の理由は、runserver のターミナルの `Forbidden (...)` の行に、英語で1文書いてある。
+
+**🔬 1行ずつ分解**
+
+| 部品 | 読み方（正式名称） | 意味 | 無いと / 変えるとどうなる |
+| --- | --- | --- | --- |
+| `auth=django_auth`（POST に付けたとき） | `SessionAuth(csrf=True)` | ログイン済みかを見たうえで、POST などでは**札も見る** | 外すと、札なしでも通る（だれでもログアウトさせられる） |
+| `T=$(grep csrftoken $C \| cut -f7)` | シェルの変数 | ファイルから札の中身を取り出して、`T` に入れる | — |
+| `-H "X-CSRFToken: $T"` | CSRF トークンのヘッダー | Cookie の札を**写して**送る | 外すと 403 `CSRF token missing` |
+
+**📖 しくみ**
+- **何をしているか**: Cookie で入る窓口の POST に、「Cookie の札」と「写した札」の2枚を求めた
+- **なぜ GET では言われなかったか**: GET は「見るだけ」の約束。見るだけなら、勝手に送られても何も変わらない。変える操作（POST・PATCH・DELETE）だけを守る
+- **どういう原理で動くか**: `django_auth` が `CsrfViewMiddleware` に検査を頼む → POST なら、`Cookie: csrftoken=...` と `X-CSRFToken: ...` を比べる → 合えば通す、無い・合わないなら 403
+
+> 📇 **`X-CSRFToken`** — 正式名称: **CSRF トークンのヘッダー**（Django の設定 `CSRF_HEADER_NAME` の初期値）
+> かみくだくと: Cookie の札の中身を、本人のページが写して送る欄。ほかのサイトは中身を読めないので、写せない。
+> 似た言葉との違い: `Cookie: csrftoken=` = ブラウザが勝手に付ける札。`X-CSRFToken` = 本人が自分で写して付ける札。
+> この教材では: `session_logout` と `session_login` を呼ぶとき
+
+---
+
+### チャンク②: 攻撃をまねしてみる（コマンドだけ）
+
+**🤔 先に考える**: 悪いサイトが送らせる POST は、ふつう次のどれか。どれも 403 になる？
+(1) Cookie だけ付いて、写した札が無い　(2) `Origin: http://evil.example`（悪いサイトから来た）が付いている　(3) 当てずっぽうの札
+（「分からない」でよい）
+
+**🎯 書くもの**: 3つの攻撃を curl でまねて、runserver の `Forbidden (...)` の理由を読む
+
+**✍️ 自分で書く**（① の形を写して、ヘッダーだけ変える。穴うめ）
+
+```bash
+curl -s -c $C -X POST $B/session/login -H 'Content-Type: application/json' \
+  -d '{"username": "basic-taro", "password": "pass12345"}' -o /dev/null
+T=$(grep csrftoken $C | cut -f7)
+curl -s -b $C -X POST $B/session/logout -w ' %{http_code}\n'
+curl -s -b $C -X POST $B/session/logout -H "X-CSRFToken: $T" \
+  -H '___: http://evil.example' -w ' %{http_code}\n'
+curl -s -b $C -X POST $B/session/logout \
+  -H "X-CSRFToken: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" -w ' %{http_code}\n'
+```
+
+<details><summary>答え</summary>
+
+`Origin`。
+
+</details>
+
+**▶️ 確かめる**
+
+```
+{"detail": "CSRF check Failed"} 403
+{"detail": "CSRF check Failed"} 403
+{"detail": "CSRF check Failed"} 403
+```
+
+runserver のターミナル:
+
+```
+Forbidden (CSRF token missing.): /api/auth/session/logout
+Forbidden (Origin checking failed - http://evil.example does not match any trusted origins.): /api/auth/session/logout
+Forbidden (CSRF token from the 'X-Csrftoken' HTTP header incorrect.): /api/auth/session/logout
+```
+
+✅ 検証済み
+
+返事は3つとも同じですが、**止めた理由がちがいます**。(1) 写した札が無い　(2) 悪いサイトから来た　(3) 札が合わない。2つ目では、正しい札を付けても止まりました。札とは別に、**どこから来たか**も見ているからです。
+
+**🔎 答えの見つけ方**: 返事（403）は3つとも同じ。止めた理由は、サーバーのログ（`Forbidden (...)`）で見る。
+
+**📖 しくみ**
+- **何をしているか**: ほかのサイトから送らせた POST を、2つの見張りで止めることを確かめた
+- **見張り1（Origin）**: ブラウザは、ほかのサイトのページから送る POST に「どのサイトから送ったか」（`Origin`）を付ける。ページ側は書き換えられない。Django は、自分のサイトと合わなければ止める
+- **見張り2（札）**: 悪いサイトは Cookie の中身を読めないので、`X-CSRFToken` に正しい札を写せない
+- **JWT は CSRF の心配が少ない**: JWT の身分証は `Authorization` ヘッダーに本人が付ける。ブラウザは**勝手に付けない**。だから、ほかのサイトから送らせても身分証は付かない（2-6 の表の「CSRF 対策が要る / 要らない」の理由）
+
+> 📇 **`Origin`** — 正式名称: **Origin ヘッダー**
+> かみくだくと: 「このリクエストは、どのサイトのページから送ったか」をブラウザが書く欄。ページ側は書き換えられない。
+> 似た言葉との違い: `Referer` = どのページから来たか（URL まるごと。送られないこともある）。`Origin` = どのサイトか（`http://evil.example` まで）。
+> この教材では: ② で、悪いサイトのまねに使った
+
+---
+
+### チャンク③: ログインにも札を求める（`accounts/api.py`）
+
+**🤔 先に考える**: `session_login` には `auth=` が無い（ログイン前なので付けられない）。だから札の検査もかかっていない。悪いサイトが、**悪い人のユーザー名と合言葉で**あなたのブラウザをログインさせたら、何が困る？
+（「分からない」でよい）
+
+<details><summary>答え</summary>
+
+あなたは、気づかないうちに**悪い人のアカウント**で使うことになります。そこにプロフィールや住所を書けば、悪い人がそれを読めます。これを**ログイン CSRF** と言います。
+だからログインにも札を求めます。でも、ログイン前の人は札をまだ持っていません。そこで、**札をもらう窓口**も作ります。
+
+</details>
+
+**🎯 書くもの**:
+1. 札をもらう窓口 `session_csrf`（`GET /session/csrf`）。中身は `Status(204, None)` だけ。`@decorate_view(ensure_csrf_cookie)` を付ける（札を Cookie で必ず渡す飾り）
+2. `session_login` に `@decorate_view(csrf_protect)` を付ける（札を確かめる飾り）
+3. 読み込みを2行: `decorate_view` は `ninja.decorators` から、`csrf_protect` と `ensure_csrf_cookie` は `django.views.decorators.csrf` から
+
+**✍️ 自分で書く**（穴うめ。飾りは `@router.post(...)` の**すぐ下**に書く）
+
+読み込み（`from django.shortcuts import ...` の下と、`from ninja import ...` の下に1行ずつ）:
+
+```python
+from django.views.decorators.csrf import ___, ___
+from ninja.decorators import ___
+```
+
+`session_login` のすぐ上と、その飾り:
+
+```python
+@router.get("/session/csrf", response={204: None})
+@decorate_view(___)
+def session_csrf(request: HttpRequest):
+    return Status(204, None)
+
+
+@router.post("/session/login", response={200: UserOut, 401: ErrorOut})
+@decorate_view(___)
+def session_login(request: HttpRequest, payload: LoginIn):
+```
+
+| 空欄 | 何を見れば埋められるか |
+| --- | --- |
+| 読み込み | 🎯 の 3 |
+| `session_csrf` の飾り | 札を**渡す**ほう（ensure = 必ず用意する） |
+| `session_login` の飾り | 札を**確かめる**ほう（protect = 守る） |
+
+<details><summary>答え合わせ（差分。前後2行つき）</summary>
+
+```diff
+ from django.http import HttpRequest
+ from django.shortcuts import get_object_or_404  # 追加
++from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+ from ninja import Field, Router, Schema, Status  # Field を追加
++from ninja.decorators import decorate_view
+ from ninja.security import django_auth
+ from ninja_jwt.authentication import JWTAuth  # 追加
+```
+
+```diff
+     return get_object_or_404(Profile, user_id=request.user.id)
+
+
++@router.get("/session/csrf", response={204: None})
++@decorate_view(ensure_csrf_cookie)
++def session_csrf(request: HttpRequest):
++    return Status(204, None)
++
++
+ @router.post("/session/login", response={200: UserOut, 401: ErrorOut})
++@decorate_view(csrf_protect)
+ def session_login(request: HttpRequest, payload: LoginIn):
+     user = authenticate(request, username=payload.username, password=payload.password)
+```
+
+</details>
+
+> 🐍 **Python注**: `csrf_protect` は、第1部の `csrf_exempt`（検査を外す）の反対で、検査を**かける**飾り。Ninja の窓口は、最初から `csrf_exempt` 扱いになっている。だから `decorate_view` で、窓口の中にもう一度かけ直す。
+
+**▶️ 確かめる**: 札なしでログイン → 札をもらう → 札ありでログイン → ログアウト。
+
+```bash
+/bin/rm -f $C
+curl -s -c $C -X POST $B/session/login -H 'Content-Type: application/json' \
+  -d '{"username": "basic-taro", "password": "pass12345"}' -o /dev/null -w '%{http_code}\n'
+curl -s -i -c $C $B/session/csrf | grep -iE '^HTTP|set-cookie'
+T=$(grep csrftoken $C | cut -f7)
+curl -s -b $C -c $C -X POST $B/session/login -H 'Content-Type: application/json' \
+  -H "X-CSRFToken: $T" -d '{"username": "basic-taro", "password": "pass12345"}' -w ' %{http_code}\n'
+curl -s -b $C -X POST $B/session/logout -H "X-CSRFToken: $T" -w ' %{http_code}\n'
+T=$(grep csrftoken $C | cut -f7)
+curl -s -b $C -c $C -X POST $B/session/logout -H "X-CSRFToken: $T" -w ' %{http_code}\n'
+```
+
+```
+403
+HTTP/1.1 204 No Content
+Set-Cookie:  csrftoken=rqNftLf8bPImTLvq4ilvDL6lO8Y5N0kt; expires=Sat, 27 Nov 2027 03:51:56 GMT; Max-Age=31449600; Path=/; SameSite=Lax
+{"id": 2, "username": "basic-taro"} 200
+{"detail": "CSRF check Failed"} 403
+ 204
+```
+
+runserver のターミナル（最初の行だけ）:
+
+```
+Forbidden (CSRF cookie not set.): /api/auth/session/login
+```
+
+✅ 検証済み
+
+**読み方**:
+- 1行目: 札なしのログインは 403。返事は JSON ではなく、Django の **HTML の 403 ページ**です（`csrf_protect` は Django の飾りなので、Django の形で断る）。長いので `-o /dev/null` で番号だけにしました
+- 4行目: ログインの前にもらった札で、ログアウトしたら 403。**ログインすると、札が新しくなる**からです（`auth.login()` が札を取りかえる）。ファイルから札を読み直して（`T=$(...)` をもう一度）、5行目で 204
+
+**🔎 答えの見つけ方**: 「札が古い？」と思ったら、`grep csrftoken $C` をログインの前とあとで見比べる。
+
+**🔬 1行ずつ分解**
+
+| 部品 | 読み方（正式名称） | 意味 | 無いと / 変えるとどうなる |
+| --- | --- | --- | --- |
+| `decorate_view(...)` | `ninja.decorators.decorate_view` | Ninja の窓口に、Django の飾りを付ける | 外すと、中の飾りが効かない |
+| `ensure_csrf_cookie` | `django.views.decorators.csrf.ensure_csrf_cookie` | 返事に必ず `Set-Cookie: csrftoken=` を付ける | 外すと札が届かず、ログインが 403（🧪） |
+| `csrf_protect` | `django.views.decorators.csrf.csrf_protect` | 札を確かめる。合わなければ 403 | 外すと、ログイン CSRF を防げない |
+
+**📖 しくみ**
+- **何をしているか**: ログイン前の人に札を渡し、ログインでも札を確かめた
+- **なぜ必要か**: ログインには `auth=` が付けられないので、`django_auth` の検査がかからない。自分でかける
+- **どういう原理で動くか**: `GET /session/csrf` → `ensure_csrf_cookie` が札を作って Cookie で渡す → ログインの POST で、`csrf_protect` が Cookie の札と `X-CSRFToken` を比べる → 合えばビューへ → `auth.login()` が控えを書き、札を新しいものに取りかえる（盗まれた札を使い回させないため）
+
+> 📇 **`decorate_view`** — 正式名称: **`ninja.decorators.decorate_view`**
+> かみくだくと: Django 用の飾り（`csrf_protect` など）を、Ninja の窓口に付けるための台。
+> 似た言葉との違い: `@csrf_exempt`（第1部）= Django のビューにそのまま付けた。Ninja の窓口には `@decorate_view(飾り)` の形で付ける。
+> この教材では: `session_csrf` と `session_login` の飾り
+
+**🧪 壊してみる**: `session_csrf` の `@decorate_view(ensure_csrf_cookie)` の1行を消して保存する。札はもらえる？ ログインは？ 予想してから打つ。
+
+```bash
+/bin/rm -f $C
+curl -s -i -c $C $B/session/csrf | grep -iE '^HTTP|set-cookie'
+T=$(grep csrftoken $C | cut -f7); echo "T=[$T]"
+curl -s -b $C -c $C -X POST $B/session/login -H 'Content-Type: application/json' \
+  -H "X-CSRFToken: $T" -d '{"username": "basic-taro", "password": "pass12345"}' -o /dev/null -w '%{http_code}\n'
+```
+
+```
+HTTP/1.1 204 No Content
+T=[]
+403
+```
+
+runserver のターミナル: `Forbidden (CSRF cookie not set.): /api/auth/session/login`
+
+✅ 検証済み
+
+**読み方**: 204 は返るのに、`Set-Cookie` の行がありません。窓口は空っぽで、札を渡す仕事は**飾りのほう**がしていた、ということです。**確かめたら、1行を戻す。**
+
+---
+
+### session-auth-3-9. 終わり
+
+**✏️ 自分で地図を描く**（箱の数だけ）
+
+```
+① ＿＿＿＿＿＿＿＿＿＿＿＿　何を: ＿＿＿＿＿＿＿＿＿＿　なぜ: ＿＿＿＿＿＿＿＿＿＿
+② ＿＿＿＿＿＿＿＿＿＿＿＿　何を: ＿＿＿＿＿＿＿＿＿＿　なぜ: ＿＿＿＿＿＿＿＿＿＿
+③ ＿＿＿＿＿＿＿＿＿＿＿＿　何を: ＿＿＿＿＿＿＿＿＿＿　なぜ: ＿＿＿＿＿＿＿＿＿＿
+```
+
+<details><summary>答え合わせ</summary>
+
+```
+① ログアウトに札を求めた   何を: auth=django_auth、X-CSRFToken で写して送る   なぜ: Cookie は勝手に付くので、もう1枚が要る
+② 攻撃をまねた             何を: 札なし・よそのサイト・ちがう札 → 403         なぜ: 2つの見張り（Origin と札）を確かめるため
+③ ログインにも札を求めた   何を: 札をもらう窓口 + csrf_protect                 なぜ: ログイン CSRF を防ぐため
+```
+
+</details>
+
+**📝 ひとこと**: 「〜だと思っていたけど、実は〜」を1行。`docs/notes.md` に貯める。
+（例: 「Cookie は便利なだけだと思っていたけど、実は勝手に付くことが CSRF の原因だった」）
+
+**✅ できるようになったこと**
+- [ ] CSRF がなぜ起きるかを、「Cookie は勝手に付く」で説明できる
+- [ ] 札（`csrftoken`）を `X-CSRFToken` に写すと、なぜ見分けられるかを言える
+- [ ] JWT（`Authorization` ヘッダー）で CSRF の心配が少ない理由を言える
+
+### session-auth のまとめ: 3つの入り方を並べる
+
+| | Basic | セッション | JWT |
+| --- | --- | --- | --- |
+| 毎回送るもの | 合言葉 | 番号（Cookie） | 身分証（`Authorization`） |
+| 覚えているのは | だれも覚えない | **窓口**（`django_session`） | **本人**（身分証に書いてある） |
+| 1回の重さ | 約95 ms | 約1 ms | 約1 ms |
+| すぐ止められる？ | 合言葉を変えれば | ✅ ログアウト・合言葉変更 | ❌ 期限まで使える |
+| CSRF の心配 | 少ない | **ある**（札で守る） | 少ない |
+
+**⏭️ 次の問い**: ここまでの3つは、どれも**このアプリに合言葉を渡して**ログインした。では、「GitHub でログイン」のように、**このアプリに合言葉を渡さずに**入るには？
+
+---
+🩺 詰まったら: Q1 動いてる？ / Q2 何て言ってる？ / Q3 呼んだら返事は来る？ のどれから聞く？
+❓ 分からない言葉があれば `?: <言葉>` と送ってください。そこだけ説明して、`docs/_glossary.md` に追記します。
+▶ **次**: `MX: oauth 1` — 合言葉を渡さずに、「許可」だけ渡す（OAuth 2.0）
