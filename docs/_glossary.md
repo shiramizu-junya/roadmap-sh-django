@@ -157,3 +157,8 @@
 | ログイン CSRF | login CSRF | ほかのサイトが、悪い人のアカウントであなたをログインさせる攻撃。ログインにも札を求めて防ぐ | MX session-auth-3 |
 | `decorate_view` | `ninja.decorators.decorate_view` | Ninja の窓口に、Django の飾り（`csrf_protect` など）を付ける台 | MX session-auth-3 |
 | `csrf_protect` / `ensure_csrf_cookie` | `django.views.decorators.csrf` | `csrf_protect` は札を確かめる飾り（`csrf_exempt` の反対）。`ensure_csrf_cookie` は返事に札を必ず付ける飾り | MX session-auth-3 |
+| OAuth 2.0 | OAuth 2.0（RFC 6749） | 合言葉をログイン専門の窓口にだけ見せて、アプリには「許可」だけを渡すしくみ。「GitHub でログイン」の土台 | MX oauth-1 |
+| Keycloak | Keycloak | 自分で動かせる、ログイン専門のサーバー（認可サーバー）。この教材では compose のコンテナで動かす | MX oauth-1 |
+| 認可サーバー / クライアント | authorization server / client | 認可サーバー = 合言葉を確かめて許可を出す窓口（Keycloak）。クライアント = 許可をもらって使うアプリ（Django） | MX oauth-1 |
+| リダイレクト URI | Redirect URI（`redirect_uri`） | ログインのあと、ブラウザを送り返す届け先。前もって登録した住所にしか送らない | MX oauth-1 |
+| 認可コード | Authorization Code（`code`） | 身分証と引きかえる引換券。1回だけ・短い時間だけ使え、引きかえるにはアプリの合言葉（`client_secret`）も要る | MX oauth-1 |

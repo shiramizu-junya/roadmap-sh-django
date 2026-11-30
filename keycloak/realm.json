@@ -1,0 +1,26 @@
+{
+    "realm": "roadmap",
+    "enabled": true,
+    "clients": [
+        {
+            "clientId": "django-app",
+            "secret": "django-secret",
+            "publicClient": false,
+            "standardFlowEnabled": true,
+            "redirectUris": ["http://localhost:8000/api/auth/oauth/callback"]
+        }
+    ],
+    "users": [
+        {
+            "username": "kc-hanako",
+            "enabled": true,
+            "email": "hanako@example.com",
+            "emailVerified": true,
+            "firstName": "Hanako",
+            "lastName": "Keycloak",
+            "credentials": [
+                { "type": "password", "value": "kcpass123", "temporary": false }
+            ]
+        }
+    ]
+}

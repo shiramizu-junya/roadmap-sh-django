@@ -10,3 +10,4 @@
 | session-auth-1 | |
 | session-auth-2 | |
 | session-auth-3 | |
+| oauth-1 | |

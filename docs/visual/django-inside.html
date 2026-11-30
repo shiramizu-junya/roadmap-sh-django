@@ -95,6 +95,11 @@ const PARTS = [
     plain: "手紙（リクエスト）を書いて送る人。curl の -u を付けると、手紙に名前と合言葉を書き添える。",
     more: "Basic 認証では、手紙の Authorization という欄に「Basic と、名前:合言葉を変換した文字」を書く。毎回書く。",
     lookup: "curl -s &lt;URL&gt; -w ' %{http_code}\\n' で、返事と番号を見る" },
+  { id: "kc", name: "Keycloak（Django の外のログイン窓口。oauth から）", file: "compose.yaml の keycloak / keycloak/realm.json",
+    formal: "認可サーバー（authorization server）",
+    plain: "合言葉を確かめて、アプリに「許可」を出す窓口。合言葉を見せるのは、ここだけ。",
+    more: "ログインが終わると、引換券（code）を付けて、登録した住所（リダイレクト URI）へブラウザを送り返す。アプリは code と自分の合言葉（client_secret）を出して、身分証（アクセストークン）に引きかえる。",
+    lookup: "docker compose logs keycloak / curl -s localhost:8080/realms/roadmap" },
   { id: "mw", name: "ミドルウェア（窓口の順路の共通の検査）", file: "config/settings.py の MIDDLEWARE",
     formal: "ミドルウェア（middleware）。AuthenticationMiddleware など",
     plain: "どの窓口に行く手紙も、必ず通る検査の列。AuthenticationMiddleware が request.user を用意する。",
@@ -205,6 +210,18 @@ const STEPS = [
       { label: "▶ 札なしでログイン（ログイン CSRF）", path: ["client", "mw", "url", "ninja", "view"], end: "stop",
         says: { client: "POST /session/login（札なし）", view: "csrf_protect: CSRF cookie not set → 403（Django の HTML ページ）" } },
     ] },
+  { id: "oauth-1", label: "oauth-1",
+    question: "❓ このアプリに合言葉を渡さずに入るには？ → 合言葉は Keycloak にだけ見せ、アプリには引換券（code）だけが届く",
+    changed: ["kc"],
+    notes: { kc: "realm roadmap に、アプリ django-app と利用者 kc-hanako を登録", url: "/api/auth/oauth/callback はまだ無い（oauth-2 で作る）" },
+    scenarios: [
+      { label: "▶ 許可の流れ（ブラウザ）", path: ["client", "kc", "mw", "url"], end: "stop",
+        says: { client: "ブラウザで認可エンドポイントを開く（client_id・redirect_uri）", kc: "kc-hanako / kcpass123 でログイン（合言葉はここだけ）→ code を付けて送り返す", mw: "Django に届いたのは GET /oauth/callback?code=...（合言葉は無い）", url: "まだ住所が無い → 404" } },
+      { label: "▶ 引換券を身分証に（curl）", path: ["client", "kc"], end: "ok",
+        says: { client: "POST /token（code ＋ client_id ＋ client_secret ＋ redirect_uri）", kc: "Bearer のアクセストークン（JWT・300秒）。中に preferred_username: kc-hanako" } },
+      { label: "▶ 引換券を使い回す", path: ["client", "kc"], end: "stop",
+        says: { kc: "invalid_grant: Code not valid（1回だけ・1分だけ）" } },
+    ] },
 ];
 
 // ===== 成長の記録と調べ方 =====
@@ -214,6 +231,7 @@ const GROWTH = [
   { step: "session-auth-1", can: ["authenticate() と login() のちがいを説明できる", "Set-Cookie で番号が届き、次から Cookie で送られる流れを説明できる", "セッション認証が Basic より速い理由を言える"], note: "" },
   { step: "session-auth-2", can: ["ログアウトで何が消えるかを言える（django_session の1行）", "盗まれた番号でも、ログアウトすれば使えなくなる理由を言える", "すぐ止められるセッションと、期限まで止められない JWT のちがいを説明できる"], note: "" },
   { step: "session-auth-3", can: ["CSRF がなぜ起きるかを「Cookie は勝手に付く」で説明できる", "札を X-CSRFToken に写すと、なぜ見分けられるかを言える", "JWT で CSRF の心配が少ない理由を言える"], note: "" },
+  { step: "oauth-1", can: ["OAuth で、合言葉がどこまで行き、アプリに何が届くかを説明できる", "引換券（code）と身分証（アクセストークン）のちがいを言える", "リダイレクト URI を登録しておく理由を言える"], note: "" },
 ];
 const LOOKUPS = [
   { want: "返事の番号", how: "curl -s &lt;URL&gt; -w ' %{http_code}\\n'", step: "Docker PJ2" },
@@ -230,6 +248,8 @@ const LOOKUPS = [
   { want: "控えが消えたか", how: "runserver の SQL の DELETE FROM \"django_session\" / Session.objects.count()", step: "session-auth-2" },
   { want: "Cookie の札の中身", how: "grep csrftoken ファイル | cut -f7", step: "session-auth-3" },
   { want: "403 の本当の理由", how: "runserver のターミナルの Forbidden (...) の行", step: "session-auth-3" },
+  { want: "Keycloak が起動したか・設定を読んだか", how: "docker compose logs keycloak | grep -E \"imported|started in\"", step: "oauth-1" },
+  { want: "身分証（JWT）の中身", how: "uv run python -c \"... base64.urlsafe_b64decode(t + '==') ...\"", step: "oauth-1" },
 ];
 
 // ===== 描画 =====
