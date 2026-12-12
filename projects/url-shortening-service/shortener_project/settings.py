@@ -63,3 +63,25 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:5174"]
 # 毎回 Network タブで OPTIONS が見えるようにするため。既定の 86400（1日）のままだと、
 # 2回目以降は確認が省かれて POST だけになる。本番では既定のままでよい
 CORS_PREFLIGHT_MAX_AGE = 0
+
+# ログをターミナル（runserver を動かしている所）に出す。本編の config/settings.py と同じ形
+# django.db.backends: 実行した SQL。Django は DEBUG = True のときだけ記録する。
+#   SQL_LOG=0 を付けて起動すると止められる
+# shortener: このアプリのログ。api.py などで logging.getLogger(__name__) して使う
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.db.backends": {
+            "handlers": ["console"],
+            "level": "DEBUG" if os.environ.get("SQL_LOG", "1") == "1" else "INFO",
+            "propagate": False,
+        },
+        "shortener": {
+            "handlers": ["console"],
+            "level": "DEBUG",
+            "propagate": False,
+        },
+    },
+}
