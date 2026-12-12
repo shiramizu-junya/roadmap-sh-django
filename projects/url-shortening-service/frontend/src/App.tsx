@@ -19,9 +19,7 @@ function App() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault() // フォームの既定の動き（ページの再読み込み）を止める
     const res = await fetch(`${API_URL}/shorten`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
+      // ✍️ 第1回 穴①: ここを書く（3行）
     })
     setResult(await res.json())
   }
