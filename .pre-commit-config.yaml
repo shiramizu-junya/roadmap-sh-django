@@ -19,3 +19,10 @@ repos:
             language: system
             types: [python]
             pass_filenames: false
+          - id: mypy-url-shortening-service
+            name: mypy（URL Shortening Service。フォルダ専用の mypy.ini を使う）
+            entry: sh -c 'cd projects/url-shortening-service && uv run mypy .'
+            language: system
+            types: [python]
+            files: ^projects/url-shortening-service/
+            pass_filenames: false
