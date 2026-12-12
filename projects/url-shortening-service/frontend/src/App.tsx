@@ -1,0 +1,55 @@
+import { useState } from 'react'
+
+// API の住所。Django の runserver を 8001 番で動かしている
+const API_URL = 'http://localhost:8001'
+
+// POST /shorten が返す本文の形（Django の ShortURLOut と同じ）
+type ShortURL = {
+  id: number
+  url: string
+  shortCode: string
+  createdAt: string
+  updatedAt: string
+}
+
+function App() {
+  const [url, setUrl] = useState('')
+  const [result, setResult] = useState<ShortURL | null>(null)
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault() // フォームの既定の動き（ページの再読み込み）を止める
+    const res = await fetch(`${API_URL}/shorten`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    })
+    setResult(await res.json())
+  }
+
+  return (
+    <main>
+      <h1>URL 短縮</h1>
+      <form onSubmit={handleSubmit}>
+        <input
+          type="text"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://example.com/very/long/path"
+        />
+        <button type="submit">短くする</button>
+      </form>
+
+      {result && (
+        <div className="result">
+          <p>
+            短縮コード: <strong>{result.shortCode}</strong>
+          </p>
+          <p>元の URL: {result.url}</p>
+          <p>作った日時: {result.createdAt}</p>
+        </div>
+      )}
+    </main>
+  )
+}
+
+export default App
