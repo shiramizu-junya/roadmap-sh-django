@@ -74,6 +74,21 @@ flowchart LR
 | 2 | `projects/url-shortening-service/` | `uv run python manage.py runserver 8001` | API が `localhost:8001` で動く。**このターミナルの最後の行が、あとで大事な手がかりになります** |
 | 3 | `projects/url-shortening-service/frontend/` | `npm run dev` | 画面が `localhost:5174` で動く |
 
+<details><summary>ブレークポイントで止めて調べたいとき（Zed のデバッガ）</summary>
+
+ターミナル2のコマンドを、次に替えて起動します。
+
+```sh
+# projects/url-shortening-service/ で
+DEBUGPY=1 uv run python manage.py runserver 8001
+```
+
+`debugpy: 127.0.0.1:5678 で接続を待っています` と出たら、Zed のデバッガで **「Django: サーバにアタッチ」** を選びます（本編と同じ設定 `.zed/debug.json` を使います）。そのあと、止めたい行にブレークポイントを置いて、画面で「短くする」を押します。
+
+本編の runserver も `DEBUGPY=1` で同時に動かすと、どちらも 5678 番を使おうとしてぶつかります。デバッグするのは片方だけにしてください。
+
+</details>
+
 <details><summary>最初の1回だけ必要なこと（もう済んでいれば飛ばす）</summary>
 
 - データベースを作る（済み）: `docs/setup-db.sql`

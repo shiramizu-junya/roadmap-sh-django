@@ -50,6 +50,7 @@ projects/url-shortening-service/
 
 ```sh
 uv run python manage.py runserver 8001   # 本編（8000）と同時に動かせるよう 8001
+DEBUGPY=1 uv run python manage.py runserver 8001   # Zed のデバッガ（.zed/debug.json の「サーバにアタッチ」）を 5678 番で待つ
 uv run python manage.py makemigrations
 uv run python manage.py migrate
 uv run pytest                            # このフォルダの pytest.ini を使う
