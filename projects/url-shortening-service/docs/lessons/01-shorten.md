@@ -89,14 +89,14 @@ flowchart LR
 
 まず、この回の**完成版（見本）**を動かして、「今日はこれを作るんだ」と体で分かってから始めます。
 
-今、手元のファイルは「穴」が空いた状態（タグ `l01-holes`）です。見本（タグ `l01-sample`）に一時的に切り替えます。
+今、手元のファイルは「穴」が空いた状態（タグ `l01-holes`）です。穴のある2つのファイルだけを、見本（タグ `l01-sample`）の中身に一時的に入れ替えます。
 
 ```sh
-# リポジトリのどこでも
-git switch --detach l01-sample
+# リポジトリ直下（roadmap-sh-django）で
+git restore --source=l01-sample -- projects/url-shortening-service/shortener/api.py projects/url-shortening-service/frontend/src/App.tsx
 ```
 
-`git switch --detach` は、「ブランチを動かさずに、指定した時点のファイルを一時的に取り出す」コマンドです。runserver と `npm run dev` は、ファイルが変わったことに自分で気づいて読み込み直すので、起動し直す必要はありません。
+`git restore --source=<タグ> -- <ファイル>` は、「指定したファイルだけを、その時点の中身に書き戻す」コマンドです。ほかのファイル（この教材も）はそのまま残ります。runserver と `npm run dev` は、ファイルが変わったことに自分で気づいて読み込み直すので、起動し直す必要はありません。
 
 ブラウザ（Chrome）で **http://localhost:5174** を開き、次の3つを確かめてください。
 
@@ -181,11 +181,14 @@ sequenceDiagram
 
 **もう1つ気づいてほしいこと**: Response の項目名は `shortCode`・`createdAt` ですが、データベースの列の名前は `short_code`・`created_at` です。Python では単語を `_` でつなぐ書き方（snake_case）が決まりですが、出典の課題（roadmap.sh）の JSON は大文字でつなぐ書き方（camelCase）です。この変換は、見本の `ShortURLOut` にある `alias_generator=to_camel` と、窓口の `by_alias=True` がしています。**今回は見るだけ**にして、詳しくはあとの回で扱います。
 
-見終わったら、穴の状態に戻ります。
+見終わったら、2つのファイルを穴の状態に戻します。
 
 ```sh
-git switch url-shortening-service
+# リポジトリ直下で
+git restore -- projects/url-shortening-service/shortener/api.py projects/url-shortening-service/frontend/src/App.tsx
 ```
+
+`git restore -- <ファイル>`（`--source` なし）は、「最後にコミットした中身（＝穴の状態）に戻す」という意味です。`git status` で何も出なければ、戻っています。
 
 ---
 
