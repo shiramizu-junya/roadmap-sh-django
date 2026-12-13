@@ -35,10 +35,11 @@ class ShortURLOut(Schema):
 def make_code() -> str:
     """62種類の文字から、ランダムに6文字を選んでつなげる。"""
     # ✍️ 第1回 穴③: ここを書く（1行）。下の raise の行は、書き終えたら消す
-    raise NotImplementedError("✍️ 第1回 穴③ がまだ空です")
+    return "".join(secrets.choice(CODE_CHARS) for _ in range(6))
 
 
 @api.post("/shorten", response={201: ShortURLOut}, by_alias=True)
 def shorten(request, payload: ShortenIn):
     # ✍️ 第1回 穴②: ここを書く（2行）。下の raise の行は、書き終えたら消す
-    raise NotImplementedError("✍️ 第1回 穴② がまだ空です")
+    short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
+    return Status(201, short_url)
