@@ -43,6 +43,7 @@ projects/url-shortening-service/
 ```
 
 - 設定パッケージ名を `config` にしない（本編の `config` と名前がぶつかるため）
+- `frontend/` の書き方は、Zed の保存時の整形（Prettier）に合わせる: 文字列は `"…"`、行末に `;`、字下げは4文字。設定は `frontend/.prettierrc.json`（`tabWidth: 4`）。見本もこの形で書く（2026-12-13 に人間が決めた。見本と答え合わせで全行が違って見えないようにするため）
 
 ## 4. コマンド
 
