@@ -15,15 +15,16 @@ type ShortURL = {
 function App() {
     const [url, setUrl] = useState("");
     const [result, setResult] = useState<ShortURL | null>(null);
+    const [status, setStatus] = useState<number | null>(null); // 返事の番号（201 か 200）
 
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault(); // フォームの既定の動き（ページの再読み込み）を止める
         const res = await fetch(`${API_URL}/shorten`, {
-            // ✍️ 第1回 穴①: ここを書く（3行）
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ url }),
         });
+        setStatus(res.status);
         setResult(await res.json());
     }
 
@@ -42,6 +43,11 @@ function App() {
 
             {result && (
                 <div className="result">
+                    <p>
+                        {status === 201
+                            ? "新しく作りました"
+                            : "登録済みの URL です（前と同じコード）"}
+                    </p>
                     <p>
                         短縮コード: <strong>{result.shortCode}</strong>
                     </p>

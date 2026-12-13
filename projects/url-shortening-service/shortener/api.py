@@ -1,12 +1,12 @@
-import secrets  # noqa: F401 -- 穴③ で使う
+import secrets
 import string
 from datetime import datetime
 
-from ninja import NinjaAPI, Schema, Status  # noqa: F401 -- Status は穴② で使う
+from ninja import NinjaAPI, Schema, Status
 from pydantic import ConfigDict
 from pydantic.alias_generators import to_camel
 
-from .models import ShortURL  # noqa: F401 -- 穴② で使う
+from .models import ShortURL
 
 api = NinjaAPI(title="URL Shortening Service")
 
@@ -34,12 +34,15 @@ class ShortURLOut(Schema):
 
 def make_code() -> str:
     """62種類の文字から、ランダムに6文字を選んでつなげる。"""
-    # ✍️ 第1回 穴③: ここを書く（1行）。下の raise の行は、書き終えたら消す
     return "".join(secrets.choice(CODE_CHARS) for _ in range(6))
 
 
-@api.post("/shorten", response={201: ShortURLOut}, by_alias=True)
+@api.post("/shorten", response={200: ShortURLOut, 201: ShortURLOut}, by_alias=True)
 def shorten(request, payload: ShortenIn):
-    # ✍️ 第1回 穴②: ここを書く（2行）。下の raise の行は、書き終えたら消す
+    # すでに同じ URL が登録されていたら、新しく作らずに、その行を 200 で返す
+    existing = ShortURL.objects.filter(url=payload.url).first()
+    if existing is not None:
+        return Status(200, existing)
+
     short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
     return Status(201, short_url)
