@@ -15,7 +15,7 @@ type ShortURL = {
 function App() {
     const [url, setUrl] = useState("");
     const [result, setResult] = useState<ShortURL | null>(null);
-    const [status, setStatus] = useState<number | null>(null); // 返事の番号（201 か 200）
+    const [status, setStatus] = useState<number | null>(null); // 返事の番号（201 か 200）。穴③ で使う
 
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault(); // フォームの既定の動き（ページの再読み込み）を止める
@@ -24,7 +24,7 @@ function App() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ url }),
         });
-        setStatus(res.status);
+        // ✍️ 第2回 穴③-1: 返事の番号を status に入れる（1行）
         setResult(await res.json());
     }
 
@@ -43,11 +43,7 @@ function App() {
 
             {result && (
                 <div className="result">
-                    <p>
-                        {status === 201
-                            ? "新しく作りました"
-                            : "登録済みの URL です（前と同じコード）"}
-                    </p>
+                    {/* ✍️ 第2回 穴③-2: status が 201 なら「新しく作りました」、それ以外なら「登録済みの URL です（前と同じコード）」と出す（1行） */}
                     <p>
                         短縮コード: <strong>{result.shortCode}</strong>
                     </p>
