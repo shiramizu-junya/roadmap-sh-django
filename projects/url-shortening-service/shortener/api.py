@@ -37,11 +37,12 @@ def make_code() -> str:
     return "".join(secrets.choice(CODE_CHARS) for _ in range(6))
 
 
-# ✍️ 第2回 穴②: response に、200 のときの形も足す（この下の1行を書き換える）
-@api.post("/shorten", response={201: ShortURLOut}, by_alias=True)
+@api.post("/shorten", response={200: ShortURLOut, 201: ShortURLOut}, by_alias=True)
 def shorten(request, payload: ShortenIn):
     # すでに同じ URL が登録されていたら、新しく作らずに、その行を 200 で返す
-    # ✍️ 第2回 穴①: ここを書く（3行）
+    existing = ShortURL.objects.filter(url=payload.url).first()
+    if existing is not None:
+        return Status(200, existing)
 
     short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
     return Status(201, short_url)

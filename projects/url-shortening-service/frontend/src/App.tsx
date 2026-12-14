@@ -24,7 +24,7 @@ function App() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ url }),
         });
-        // ✍️ 第2回 穴③-1: 返事の番号を status に入れる（1行）
+        setStatus(res.status);
         setResult(await res.json());
     }
 
@@ -44,6 +44,11 @@ function App() {
             {result && (
                 <div className="result">
                     {/* ✍️ 第2回 穴③-2: status が 201 なら「新しく作りました」、それ以外なら「登録済みの URL です（前と同じコード）」と出す（1行） */}
+                    <p>
+                        {status === 201
+                            ? "新しく作りました"
+                            : "登録済みの URL です（前と同じコード）"}
+                    </p>
                     <p>
                         短縮コード: <strong>{result.shortCode}</strong>
                     </p>
