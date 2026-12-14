@@ -1,4 +1,7 @@
-"""POST /shorten のテスト。第1回: 新しい URL なら 201。第2回: 登録済みの URL なら 200。"""
+"""POST /shorten のテスト。
+
+第1回: 新しい URL なら 201。第2回: 登録済みの URL なら 200。第3回: URL の形でなければ 400。
+"""
 
 import re
 
@@ -54,3 +57,36 @@ def test_末尾のスラッシュが違えば別のURLとして新しく作る()
     assert first.status_code == 201
     assert second.status_code == 201
     assert second.json()["shortCode"] != first.json()["shortCode"]
+
+
+# 第3回: URL の形をしていないものは、保存せずに 400 と日本語の理由（detail）を返す
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",  # 空文字
+        "abc",  # URL の形をしていない
+        "javascript:alert(1)",  # http / https 以外
+        "ftp://example.com/file",  # http / https 以外
+        "http://intranet",  # ドメインの後ろ（.com など）が無い
+    ],
+)
+def test_URLの形でないものを送ると400で理由が返り保存されない(url: str) -> None:
+    res = client.post("/shorten", json={"url": url})
+
+    assert res.status_code == 400
+    detail = res.json()["detail"]
+    assert isinstance(detail, str)
+    assert detail != ""
+    assert ShortURL.objects.count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("url", ["http://localhost:8000", "https://例え.jp/パス"])
+def test_localhostや日本語を含むURLは受け付ける(url: str) -> None:
+    res = client.post("/shorten", json={"url": url})
+
+    assert res.status_code == 201
+    assert res.json()["url"] == url

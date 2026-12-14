@@ -15,7 +15,8 @@ type ShortURL = {
 function App() {
     const [url, setUrl] = useState("");
     const [result, setResult] = useState<ShortURL | null>(null);
-    const [status, setStatus] = useState<number | null>(null); // 返事の番号（201 か 200）。穴③ で使う
+    const [status, setStatus] = useState<number | null>(null); // 返事の番号（201 か 200）
+    const [error, setError] = useState<string | null>(null); // 断られたときの理由（400 の detail）
 
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault(); // フォームの既定の動き（ページの再読み込み）を止める
@@ -25,7 +26,9 @@ function App() {
             body: JSON.stringify({ url }),
         });
         setStatus(res.status);
-        setResult(await res.json());
+        const body = await res.json();
+        setResult(res.ok ? body : null); // うまくいったら結果を、断られたら空にする
+        setError(res.ok ? null : body.detail); // 断られたら理由を、うまくいったら空にする
     }
 
     return (
@@ -41,9 +44,10 @@ function App() {
                 <button type="submit">短くする</button>
             </form>
 
+            {error && <p className="error">{error}</p>}
+
             {result && (
                 <div className="result">
-                    {/* ✍️ 第2回 穴③-2: status が 201 なら「新しく作りました」、それ以外なら「登録済みの URL です（前と同じコード）」と出す（1行） */}
                     <p>
                         {status === 201
                             ? "新しく作りました"

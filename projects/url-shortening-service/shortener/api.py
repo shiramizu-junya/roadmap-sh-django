@@ -2,7 +2,10 @@ import secrets
 import string
 from datetime import datetime
 
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from ninja import NinjaAPI, Schema, Status
+from ninja.errors import HttpError
 from pydantic import ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -12,6 +15,9 @@ api = NinjaAPI(title="URL Shortening Service")
 
 # 短縮コードに使う62種類の文字（A-Z・a-z・0-9）
 CODE_CHARS = string.ascii_letters + string.digits
+
+# 「http か https で始まる、URL の形をした文字列か」を確かめる道具（要件で決めたもの）
+url_validator = URLValidator(schemes=["http", "https"])
 
 
 class ShortenIn(Schema):
@@ -39,6 +45,12 @@ def make_code() -> str:
 
 @api.post("/shorten", response={200: ShortURLOut, 201: ShortURLOut}, by_alias=True)
 def shorten(request, payload: ShortenIn):
+    # URL の形をしていなければ、保存せずに、400 と日本語の理由を返す
+    try:
+        url_validator(payload.url)
+    except ValidationError:
+        raise HttpError(400, "url には http:// か https:// で始まる URL を入れてください") from None
+
     # すでに同じ URL が登録されていたら、新しく作らずに、その行を 200 で返す
     existing = ShortURL.objects.filter(url=payload.url).first()
     if existing is not None:
