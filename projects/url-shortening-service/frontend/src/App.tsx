@@ -16,7 +16,7 @@ function App() {
     const [url, setUrl] = useState("");
     const [result, setResult] = useState<ShortURL | null>(null);
     const [status, setStatus] = useState<number | null>(null); // 返事の番号（201 か 200）
-    const [error, setError] = useState<string | null>(null); // 断られたときの理由（400 の detail）
+    const [error, setError] = useState<string | null>(null); // 断られたときの理由（400 の detail）。穴③ で使う
 
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault(); // フォームの既定の動き（ページの再読み込み）を止める
@@ -26,9 +26,8 @@ function App() {
             body: JSON.stringify({ url }),
         });
         setStatus(res.status);
-        const body = await res.json();
-        setResult(res.ok ? body : null); // うまくいったら結果を、断られたら空にする
-        setError(res.ok ? null : body.detail); // 断られたら理由を、うまくいったら空にする
+        // ✍️ 第3回 穴③-1: 本文を読み、res.ok で result と error を分けて入れる（この下の1行を消して3行）
+        setResult(await res.json());
     }
 
     return (
@@ -44,7 +43,7 @@ function App() {
                 <button type="submit">短くする</button>
             </form>
 
-            {error && <p className="error">{error}</p>}
+            {/* ✍️ 第3回 穴③-2: error があれば、<p className="error"> で出す（1行） */}
 
             {result && (
                 <div className="result">
