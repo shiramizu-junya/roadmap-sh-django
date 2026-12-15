@@ -1,6 +1,9 @@
 """POST /shorten のテスト。
 
-第1回: 新しい URL なら 201。第2回: 登録済みの URL なら 200。第3回: URL の形でなければ 400。
+- 第1回: 新しい URL なら 201
+- 第2回: 登録済みの URL なら 200
+- 第3回: URL の形でなければ 400
+- 第4回: 本文の形が違っても 400（Ninja 既定の 422 にしない）
 """
 
 import re
@@ -90,3 +93,34 @@ def test_localhostや日本語を含むURLは受け付ける(url: str) -> None:
 
     assert res.status_code == 201
     assert res.json()["url"] == url
+
+
+# 第4回: 本文の形が違う（url が無い・文字列でない）ときも、Ninja 既定の 422 ではなく 400 で返す
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},  # url が無い
+        {"url": None},  # 文字列でない
+        {"url": 123},  # 文字列でない
+        [],  # JSON のオブジェクトでない
+    ],
+)
+def test_本文の形が違うと422ではなく400で理由が返る(body: object) -> None:
+    res = client.post("/shorten", json=body)
+
+    assert res.status_code == 400
+    detail = res.json()["detail"]
+    assert isinstance(detail, str)
+    assert detail != ""
+    assert ShortURL.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_本文が空でも400で理由が返る() -> None:
+    res = client.post("/shorten")
+
+    assert res.status_code == 400
+    assert isinstance(res.json()["detail"], str)

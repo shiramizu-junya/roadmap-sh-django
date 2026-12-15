@@ -4,8 +4,10 @@ from datetime import datetime
 
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
+from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema, Status
 from ninja.errors import HttpError
+from ninja.errors import ValidationError as NinjaValidationError
 from pydantic import ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -36,6 +38,13 @@ class ShortURLOut(Schema):
     short_code: str
     created_at: datetime
     updated_at: datetime
+
+
+@api.exception_handler(NinjaValidationError)
+def validation_error_to_400(request: HttpRequest, exc: Exception) -> HttpResponse:
+    """本文の形が違う（url が無い・文字列でない）とき、422 ではなく 400 と日本語の理由で返す。"""
+    detail = '本文に文字列の url がありません。{"url": "https://…"} の形で送ってください'
+    return api.create_response(request, {"detail": detail}, status=400)
 
 
 def make_code() -> str:
