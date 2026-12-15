@@ -26,8 +26,9 @@ function App() {
             body: JSON.stringify({ url }),
         });
         setStatus(res.status);
-        // ✍️ 第3回 穴③-1: 本文を読み、res.ok で result と error を分けて入れる（この下の1行を消して3行）
-        setResult(await res.json());
+        const body = await res.json();
+        setResult(res.ok ? body : null);
+        setError(res.ok ? null : body.detail);
     }
 
     return (
@@ -43,7 +44,7 @@ function App() {
                 <button type="submit">短くする</button>
             </form>
 
-            {/* ✍️ 第3回 穴③-2: error があれば、<p className="error"> で出す（1行） */}
+            {error && <p className="error">{error}</p>}
 
             {result && (
                 <div className="result">
