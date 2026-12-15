@@ -6,9 +6,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema, Status
-
-# ✍️ 第4回 穴①: この下の行の、さらに下に import を1行（Ninja の ValidationError に別名を付ける）
 from ninja.errors import HttpError
+from ninja.errors import ValidationError as NinjaValidationError
 from pydantic import ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -41,11 +40,11 @@ class ShortURLOut(Schema):
     updated_at: datetime
 
 
-# ✍️ 第4回 穴①: この下に1行書く（この関数を、NinjaValidationError の受け止め役として登録する）
+@api.exception_handler(NinjaValidationError)
 def validation_error_to_400(request: HttpRequest, exc: Exception) -> HttpResponse:
     """本文の形が違う（url が無い・文字列でない）とき、422 ではなく 400 と日本語の理由で返す。"""
-    # ✍️ 第4回 穴②: ここを書く（2行）。下の raise の行は、書き終えたら消す
-    raise NotImplementedError("✍️ 第4回 穴② がまだ空です")
+    detail = '本文に文字列の url がありません。{"url": "https://…"} の形で送ってください'
+    return api.create_response(request, {"detail": detail}, status=400)
 
 
 def make_code() -> str:
