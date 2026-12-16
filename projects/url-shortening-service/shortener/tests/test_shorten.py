@@ -4,9 +4,12 @@
 - 第2回: 登録済みの URL なら 200
 - 第3回: URL の形でなければ 400
 - 第4回: 本文の形が違っても 400（Ninja 既定の 422 にしない）
+- 第5回: 日時は秒まで（小数なし）・Z 付き。作った直後の createdAt と updatedAt は同じ
 """
 
 import re
+from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import pytest
 from ninja.testing import TestClient
@@ -124,3 +127,35 @@ def test_本文が空でも400で理由が返る() -> None:
 
     assert res.status_code == 400
     assert isinstance(res.json()["detail"], str)
+
+
+# 第5回: 日時は「2021-09-01T12:00:00Z」の形（UTC・Z 付き・秒まで）で、作った直後は同じ値
+
+
+@pytest.mark.django_db
+def test_日時はZ付きで秒までの形で返り作った直後は同じ値() -> None:
+    res = client.post("/shorten", json={"url": "https://example.com/time"})
+
+    body = res.json()
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", body["createdAt"])
+    assert body["createdAt"] == body["updatedAt"]
+
+
+@pytest.mark.django_db
+def test_秒の変わり目をまたいでも作った日時と最後に変えた日時は同じ(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 時計を読むたびに進む時計。1回目は 12:00:00.999999、2回目は 12:00:01.000001 を返す
+    ticks: Iterator[datetime] = iter(
+        [
+            datetime(2026, 12, 16, 12, 0, 0, 999999, tzinfo=UTC),
+            datetime(2026, 12, 16, 12, 0, 1, 1, tzinfo=UTC),
+        ]
+    )
+    monkeypatch.setattr("django.utils.timezone.now", lambda: next(ticks))
+
+    res = client.post("/shorten", json={"url": "https://example.com/tick"})
+
+    body = res.json()
+    assert body["createdAt"] == "2026-12-16T12:00:00Z"
+    assert body["updatedAt"] == "2026-12-16T12:00:00Z"
