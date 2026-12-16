@@ -21,6 +21,9 @@ CODE_CHARS = string.ascii_letters + string.digits
 # 「http か https で始まる、URL の形をした文字列か」を確かめる道具（要件で決めたもの）
 url_validator = URLValidator(schemes=["http", "https"])
 
+# 受け付ける URL の長さの上限（要件。models.py の url の max_length と同じ）
+MAX_URL_LENGTH = 2048
+
 
 class ShortenIn(Schema):
     """画面から届く本文の形: {"url": "..."}"""
@@ -54,6 +57,10 @@ def make_code() -> str:
 
 @api.post("/shorten", response={200: ShortURLOut, 201: ShortURLOut}, by_alias=True)
 def shorten(request, payload: ShortenIn):
+    # 長すぎる URL は、形を調べる前に、400 と「何文字までか」という理由で返す
+    if len(payload.url) > MAX_URL_LENGTH:
+        raise HttpError(400, f"url が長すぎます。{MAX_URL_LENGTH} 文字までにしてください")
+
     # URL の形をしていなければ、保存せずに、400 と日本語の理由を返す
     # ✍️ 第3回 穴②: ここを書く（4行）
     try:

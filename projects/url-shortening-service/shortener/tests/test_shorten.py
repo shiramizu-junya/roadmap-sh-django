@@ -5,6 +5,7 @@
 - 第3回: URL の形でなければ 400
 - 第4回: 本文の形が違っても 400（Ninja 既定の 422 にしない）
 - 第5回: 日時は秒まで（小数なし）・Z 付き。作った直後の createdAt と updatedAt は同じ
+- 第6回: URL は2048文字まで（ちょうどは 201、1文字超えたら 400）。url のほかの項目は無視する
 """
 
 import re
@@ -159,3 +160,38 @@ def test_秒の変わり目をまたいでも作った日時と最後に変え�
     body = res.json()
     assert body["createdAt"] == "2026-12-16T12:00:00Z"
     assert body["updatedAt"] == "2026-12-16T12:00:00Z"
+
+
+# 第6回: URL は2048文字まで（ちょうど上限は通り、1文字でも超えたら 400）。url のほかの項目は無視する
+
+
+def make_url(length: int) -> str:
+    """ちょうど length 文字の URL を作る（https://example.com/ の後ろを a で埋める）。"""
+    head = "https://example.com/"
+    return head + "a" * (length - len(head))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("length", "status"),
+    [
+        (2048, 201),  # ちょうど上限は通る
+        (2049, 400),  # 1文字でも超えたら断る
+    ],
+)
+def test_URLは2048文字までで1文字でも超えると400(length: int, status: int) -> None:
+    url = make_url(length)
+    assert len(url) == length  # テストの道具（make_url）が、言ったとおりの長さを作れているか
+
+    res = client.post("/shorten", json={"url": url})
+
+    assert res.status_code == status
+
+
+@pytest.mark.django_db
+def test_urlのほかの項目やshortCodeを送っても無視される() -> None:
+    sent = {"url": "https://example.com/x", "foo": 1, "shortCode": "mine"}  # 要件の受け入れ条件の形
+    res = client.post("/shorten", json=sent)
+
+    assert res.status_code == 201
+    assert res.json()["shortCode"] != "mine"
