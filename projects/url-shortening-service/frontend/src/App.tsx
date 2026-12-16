@@ -57,10 +57,8 @@ function App() {
                         短縮コード: <strong>{result.shortCode}</strong>
                     </p>
                     <p>元の URL: {result.url}</p>
-                    <p>
-                        作った日時:{" "}
-                        {new Date(result.createdAt).toLocaleString("ja-JP")}
-                    </p>
+                    {/* ✍️ 第5回 穴③: この下の行の {result.createdAt} を、日本時間の読みやすい形にする */}
+                    <p>作った日時: {result.createdAt}</p>
                 </div>
             )}
         </main>

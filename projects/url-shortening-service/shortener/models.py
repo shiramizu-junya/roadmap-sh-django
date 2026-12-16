@@ -1,7 +1,7 @@
 from typing import Any
 
+# ✍️ 第5回 穴①: この下の行の、さらに下に import を1行（django.utils の timezone）
 from django.db import models
-from django.utils import timezone
 
 
 class ShortURL(models.Model):
@@ -17,8 +17,6 @@ class ShortURL(models.Model):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """保存のたびに、今の時刻を「秒まで」で入れる。作るときは、作った日時にも同じ時刻を入れる。"""
-        now = timezone.now().replace(microsecond=0)  # 時計を読むのは1回だけ。秒の小数は切り捨てる
-        if self._state.adding:  # まだ DB に無い（新しく作る）とき
-            self.created_at = now
-        self.updated_at = now
+        # ✍️ 第5回 穴①: ここを書く（1行）
+        # ✍️ 第5回 穴②: ここを書く（3行）
         super().save(*args, **kwargs)
