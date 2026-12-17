@@ -168,7 +168,8 @@ def test_秒の変わり目をまたいでも作った日時と最後に変え�
 def make_url(length: int) -> str:
     """ちょうど length 文字の URL を作る（https://example.com/ の後ろを a で埋める）。"""
     # ✍️ 第6回 穴②: ここを書く（2行）
-    raise NotImplementedError("✍️ 第6回 穴② がまだ空です")
+    head = "https://example.com/"
+    return head + "a" * (length - len(head))
 
 
 @pytest.mark.django_db
