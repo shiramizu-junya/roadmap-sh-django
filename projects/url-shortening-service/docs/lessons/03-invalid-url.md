@@ -422,7 +422,7 @@ uv run pytest
 > 📇 **`HttpError`** — 正式名称: **`ninja.errors.HttpError`**（Django Ninja の例外）
 > かみくだくと: 「この番号と、この理由で断って」と Ninja に頼むためのエラーです。
 > 似た言葉との違い: `return Status(400, …)` でも 400 は返せますが、その場合は `response=` に 400 の形を登録する必要があります（第2回の `ConfigError` を思い出してください）。`HttpError` は、Ninja が最初から持っている「エラーの返し方」で返すので、登録は要りません。本文はいつも `{"detail": "<理由>"}` の形になり、要件の「エラーの本文は `{"detail": "..."}`」にそのまま合います。
-> 根拠: https://django-ninja.dev/guides/errors/
+> 根拠: https://django-ninja.dev/guide/errors/
 
 **📖 しくみ**
 

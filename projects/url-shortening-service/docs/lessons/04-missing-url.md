@@ -252,7 +252,7 @@ from ninja.errors import ValidationError as NinjaValidationError
 > かみくだくと: 「**このエラーが起きたら、こう返事をする**」を決めた係です。エラーの受け止め役。
 > 似た言葉との違い: `try` / `except`（第3回）は、**自分の関数の中**で起きたエラーを、その場で受け止めます。例外ハンドラーは、**API 全体**で起きたそのエラーを、どこで起きても1か所でまとめて受け止めます。自分の関数より前（Ninja の入口）で起きるエラーは `try` / `except` では届かないので、例外ハンドラーを使います。
 > Ninja の中: Ninja は最初から、`HttpError` 用（`{"detail": 理由}` で返す。第3回で使った）と `ValidationError` 用（422 と一覧で返す。今の動き）の受け止め役を持っています。`@api.exception_handler` で登録すると、**最初からある受け止め役と差し替わります**。
-> 根拠: https://django-ninja.dev/guides/errors/
+> 根拠: https://django-ninja.dev/guide/errors/
 
 > 📇 **デコレータ** — 正式名称: **decorator**（`@` で始まる行）
 > かみくだくと: すぐ下の関数に「**ラベルを貼って、だれかに登録する**」書き方です。
@@ -372,7 +372,7 @@ uv run pytest
 
 → **16 passed** と出れば完成です（第4回で足したテスト5つも通ります）。
 
-**🔎 答えの見つけ方**: `create_response` のような「Ninja が用意している道具」の名前と使い方は、Ninja のドキュメントのエラーのページ（https://django-ninja.dev/guides/errors/ ）の例に、そのまま出てきます。困ったら、**やりたいこと（「エラーの返し方を変えたい」）でドキュメントの目次を探す**と見つかります。
+**🔎 答えの見つけ方**: `create_response` のような「Ninja が用意している道具」の名前と使い方は、Ninja のドキュメントのエラーのページ（https://django-ninja.dev/guide/errors/ ）の例に、そのまま出てきます。困ったら、**やりたいこと（「エラーの返し方を変えたい」）でドキュメントの目次を探す**と見つかります。
 
 **🔬 1行ずつ分解**
 
