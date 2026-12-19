@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { login } from "../api/client";
 
 function Login() {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams(); // アドレスの ? のあと（Keycloak から戻ったときの印を読む）
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
@@ -20,6 +21,11 @@ function Login() {
         <main>
             <h1>ログイン</h1>
             {error && <p>ログインできませんでした: {error}</p>}
+            {searchParams.get("oauth") === "received" && (
+                <p>
+                    Keycloak から引換券（code）が届きました。まだログインはしていません（第2回で、ここからログインします）
+                </p>
+            )}
             <form onSubmit={handleSubmit}>
                 <p>
                     <label>
@@ -42,6 +48,9 @@ function Login() {
                 </p>
                 <button type="submit">ログイン</button>
             </form>
+            <p>
+                または <a href="/api/auth/oauth/login">Keycloak でログイン</a>
+            </p>
         </main>
     );
 }
