@@ -4,7 +4,8 @@ from datetime import datetime
 
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from django.db import IntegrityError, transaction
+
+# ✍️ 第7回 穴③④: 2行上の行の次に import を1行（django.db の IntegrityError, transaction）
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema, Status
 from ninja.errors import HttpError
@@ -80,11 +81,9 @@ def shorten(request, payload: ShortenIn):
 
     # 新しいコードで保存する。コードがほかの行とぶつかったら（DB が断ったら）、作り直す
     for _ in range(MAX_TRIES):
-        try:
-            with transaction.atomic():  # 失敗したら、この中だけを巻き戻す（セーブポイント）
-                short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
-        except IntegrityError:
-            continue  # このコードは使用済みだった。次の回で別のコードを試す
+        # ✍️ 第7回 穴③: この下の1行を、try / except で囲む（4行になる）
+        # ✍️ 第7回 穴④: 穴③のあと、create の行を with で囲む（1行足す）
+        short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
         return Status(201, short_url)
 
     # MAX_TRIES 回とも、ぶつかった（第8回で、500 と日本語の理由を返すようにする）
