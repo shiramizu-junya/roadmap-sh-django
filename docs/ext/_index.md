@@ -12,7 +12,7 @@
 | `drf` | DRF なら同じ API をどう書くか（比較のみ） | 第2部まで | djangorestframework | 1〜2 |
 | `basic-auth` | Basic 認証（毎回、名前と合言葉を送る）。なぜ使われなくなったか | 第2部まで | なし | 1〜2 |
 | `session-auth` | セッション認証（Cookie で入場券を持たせる）。CSRF の検査を戻す | `basic-auth` | なし（Django 標準の sessions） | 2〜3 |
-| `oauth` | OAuth 2.0（合言葉を渡さずに「許可」だけ渡す）。最後の1ステップで OpenID Connect | `session-auth` | Keycloak コンテナ | 3〜4 |
+| `oauth` | OAuth 2.0（合言葉を渡さずに「許可」だけ渡す）と OpenID Connect。2026-12-19 に作り直した版（`docs/ext/oauth/`。見本 → 穴 → 教材の回ごと） | `session-auth` | Keycloak コンテナ | 7 |
 | `web-security` | ハッシュ（bcrypt など）・HTTPS と SSL/TLS・CORS・CSP・OWASP・サーバーの守り。`MX: web-security 1` のように分けて呼ぶ | `oauth` | なし | 5〜6 |
 
 **認証の3つは、上から順に呼ぶ。** 前のやり方で困ったことを、次のやり方が解決する順になっている。Token 認証・JWT は第2部（2-6）で済んでいる。認証のあとは `web-security`、その次に `cache`。
