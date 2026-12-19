@@ -6,6 +6,7 @@
 - 第4回: 本文の形が違っても 400（Ninja 既定の 422 にしない）
 - 第5回: 日時は秒まで（小数なし）・Z 付き。作った直後の createdAt と updatedAt は同じ
 - 第6回: URL は2048文字まで（ちょうどは 201、1文字超えたら 400）。url のほかの項目は無視する
+- 第7回: 同じ short_code は DB が断る。1回目のコードがぶつかったら、別のコードで作り直して 201
 """
 
 import re
@@ -13,6 +14,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
+from django.db import IntegrityError
 from ninja.testing import TestClient
 
 from shortener.api import api
@@ -195,3 +197,30 @@ def test_urlのほかの項目やshortCodeを送っても無視される() -> No
 
     assert res.status_code == 201
     assert res.json()["shortCode"] != "mine"
+
+
+# 第7回: 同じ short_code は DB が断る。ぶつかったら、別のコードで作り直して 201 を返す
+
+
+@pytest.mark.django_db
+def test_同じshort_codeで2件保存しようとするとDBが断る() -> None:
+    ShortURL.objects.create(url="https://example.com/one", short_code="abc123")
+
+    with pytest.raises(IntegrityError):
+        ShortURL.objects.create(url="https://example.com/two", short_code="abc123")
+
+
+@pytest.mark.django_db
+def test_1回目のコードがぶつかったら別のコードで作り直して201(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ShortURL.objects.create(url="https://example.com/old", short_code="abc123")
+    # make_code を、1回目は使用済みの abc123、2回目は xyz789 を返す、にせものに差し替える
+    codes = iter(["abc123", "xyz789"])
+    monkeypatch.setattr("shortener.api.make_code", lambda: next(codes))
+
+    res = client.post("/shorten", json={"url": "https://example.com/new"})
+
+    assert res.status_code == 201
+    assert res.json()["shortCode"] == "xyz789"
+    assert ShortURL.objects.count() == 2

@@ -4,6 +4,7 @@ from datetime import datetime
 
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema, Status
 from ninja.errors import HttpError
@@ -23,6 +24,9 @@ url_validator = URLValidator(schemes=["http", "https"])
 
 # 受け付ける URL の長さの上限（要件。models.py の url の max_length と同じ）
 MAX_URL_LENGTH = 2048
+
+# 短縮コードがぶつかったときに、保存を試す回数（最初の1回を含めて。要件）
+MAX_TRIES = 5
 
 
 class ShortenIn(Schema):
@@ -74,5 +78,14 @@ def shorten(request, payload: ShortenIn):
     if existing is not None:
         return Status(200, existing)
 
-    short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
-    return Status(201, short_url)
+    # 新しいコードで保存する。コードがほかの行とぶつかったら（DB が断ったら）、作り直す
+    for _ in range(MAX_TRIES):
+        try:
+            with transaction.atomic():  # 失敗したら、この中だけを巻き戻す（セーブポイント）
+                short_url = ShortURL.objects.create(url=payload.url, short_code=make_code())
+        except IntegrityError:
+            continue  # このコードは使用済みだった。次の回で別のコードを試す
+        return Status(201, short_url)
+
+    # MAX_TRIES 回とも、ぶつかった（第8回で、500 と日本語の理由を返すようにする）
+    raise RuntimeError(f"短縮コードが {MAX_TRIES} 回続けて、ほかの行とぶつかりました")
