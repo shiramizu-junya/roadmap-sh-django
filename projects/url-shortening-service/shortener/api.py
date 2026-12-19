@@ -87,6 +87,5 @@ def shorten(request, payload: ShortenIn):
             continue
         return Status(201, short_url)
 
-    # MAX_TRIES 回とも、ぶつかった
-    # ✍️ 第8回 穴②: この下の1行を、500 と日本語の理由を返す1行に書き換える
-    raise RuntimeError(f"短縮コードが {MAX_TRIES} 回続けて、ほかの行とぶつかりました")
+    # MAX_TRIES 回とも、ぶつかった。利用者のせいではないので 500。本文は 400 のときと同じ形にする
+    raise HttpError(500, "短縮コードを作れませんでした。少し時間をおいて、もう一度送ってください")
