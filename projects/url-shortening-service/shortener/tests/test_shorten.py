@@ -7,6 +7,7 @@
 - 第5回: 日時は秒まで（小数なし）・Z 付き。作った直後の createdAt と updatedAt は同じ
 - 第6回: URL は2048文字まで（ちょうどは 201、1文字超えたら 400）。url のほかの項目は無視する
 - 第7回: 同じ short_code は DB が断る。1回目のコードがぶつかったら、別のコードで作り直して 201
+- 第8回: 5回続けてぶつかったら、ちょうど5回試してから、500 と理由（detail）を返す
 """
 
 import re
@@ -223,3 +224,30 @@ def test_1回目のコードがぶつかったら別のコードで作り直し�
     assert res.status_code == 201
     assert res.json()["shortCode"] == "xyz789"
     assert ShortURL.objects.count() == 2
+
+
+# 第8回: 5回続けてぶつかったら、ちょうど5回試してから、500 と理由（detail）を返す
+
+
+@pytest.mark.django_db
+def test_コードが5回続けてぶつかると5回試してから500で理由が返る(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ShortURL.objects.create(url="https://example.com/old", short_code="abc123")
+    # make_code を、呼ばれた回数を数えながら、いつも使用済みの abc123 を返す、にせものに差し替える
+    calls: list[str] = []
+
+    def always_taken() -> str:
+        calls.append("abc123")
+        return "abc123"
+
+    monkeypatch.setattr("shortener.api.make_code", always_taken)
+
+    res = client.post("/shorten", json={"url": "https://example.com/new"})
+
+    assert res.status_code == 500
+    detail = res.json()["detail"]
+    assert isinstance(detail, str)
+    assert detail != ""
+    assert len(calls) == 5  # 最初の1回を含めて、ちょうど5回試してから、あきらめた
+    assert ShortURL.objects.count() == 1  # 新しい行は増えていない
