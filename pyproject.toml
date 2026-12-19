@@ -42,3 +42,5 @@ django_settings_module = "config.settings"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
+# テストは tests/ だけから集める。projects/ の中のアプリは、それぞれのフォルダの pytest.ini で動かす
+testpaths = ["tests"]
