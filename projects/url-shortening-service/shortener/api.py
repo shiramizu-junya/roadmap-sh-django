@@ -59,6 +59,8 @@ def make_code() -> str:
 def shorten(request, payload: ShortenIn):
     # 長すぎる URL は、形を調べる前に、400 と「何文字までか」という理由で返す
     # ✍️ 第6回 穴③: ここを書く（2行）
+    if len(payload.url) > MAX_URL_LENGTH:
+        raise HttpError(400, f"url が長すぎます。{MAX_URL_LENGTH} 文字までにしてください")
 
     # URL の形をしていなければ、保存せずに、400 と日本語の理由を返す
     # ✍️ 第3回 穴②: ここを書く（4行）

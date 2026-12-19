@@ -167,7 +167,6 @@ def test_秒の変わり目をまたいでも作った日時と最後に変え�
 
 def make_url(length: int) -> str:
     """ちょうど length 文字の URL を作る（https://example.com/ の後ろを a で埋める）。"""
-    # ✍️ 第6回 穴②: ここを書く（2行）
     head = "https://example.com/"
     return head + "a" * (length - len(head))
 
@@ -176,7 +175,6 @@ def make_url(length: int) -> str:
 @pytest.mark.parametrize(
     ("length", "status"),
     [
-        # ✍️ 第6回 穴①: ここを書く（2行。(長さ, 返ってくるはずのステータス) の組を2つ）
         (2048, 201),  # ちょうど上限は通る
         (2049, 400),  # 1文字でも超えたら断る
     ],
@@ -192,5 +190,8 @@ def test_URLは2048文字までで1文字でも超えると400(length: int, stat
 
 @pytest.mark.django_db
 def test_urlのほかの項目やshortCodeを送っても無視される() -> None:
-    # ✍️ 第6回 穴④: ここを書く（4行）
-    raise NotImplementedError("✍️ 第6回 穴④ がまだ空です")
+    sent = {"url": "https://example.com/x", "foo": 1, "shortCode": "mine"}  # 要件の受け入れ条件の形
+    res = client.post("/shorten", json=sent)
+
+    assert res.status_code == 201
+    assert res.json()["shortCode"] != "mine"
