@@ -14,8 +14,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
-
-# ✍️ 第7回 穴①: このコメント行と上の空行を消し、ここに import を1行（django.db の IntegrityError）
+from django.db import IntegrityError
 from ninja.testing import TestClient
 
 from shortener.api import api
@@ -205,8 +204,9 @@ def test_urlのほかの項目やshortCodeを送っても無視される() -> No
 
 @pytest.mark.django_db
 def test_同じshort_codeで2件保存しようとするとDBが断る() -> None:
-    # ✍️ 第7回 穴①: ここを書く（3行）
-    raise NotImplementedError("✍️ 第7回 穴① がまだ空です")
+    ShortURL.objects.create(url="https://example.com/one", short_code="abc123")
+    with pytest.raises(IntegrityError):
+        ShortURL.objects.create(url="https://example.com/two", short_code="abc123")
 
 
 @pytest.mark.django_db
@@ -215,8 +215,8 @@ def test_1回目のコードがぶつかったら別のコードで作り直し�
 ) -> None:
     ShortURL.objects.create(url="https://example.com/old", short_code="abc123")
     # make_code を、1回目は使用済みの abc123、2回目は xyz789 を返す、にせものに差し替える
-    # ✍️ 第7回 穴②: ここを書く（2行）
-    raise NotImplementedError("✍️ 第7回 穴② がまだ空です")
+    codes = iter(["abc123", "xyz789"])
+    monkeypatch.setattr("shortener.api.make_code", lambda: next(codes))
 
     res = client.post("/shorten", json={"url": "https://example.com/new"})
 
