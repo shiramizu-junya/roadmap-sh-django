@@ -235,19 +235,10 @@ def test_コードが5回続けてぶつかると5回試してから500で理由
 ) -> None:
     ShortURL.objects.create(url="https://example.com/old", short_code="abc123")
     # make_code を、呼ばれた回数を数えながら、いつも使用済みの abc123 を返す、にせものに差し替える
-    calls: list[str] = []
-
-    def always_taken() -> str:
-        calls.append("abc123")
-        return "abc123"
-
-    monkeypatch.setattr("shortener.api.make_code", always_taken)
+    # ✍️ 第8回 穴①: ここを書く（6行と空行2つ）
+    raise NotImplementedError("✍️ 第8回 穴① がまだ空です")
 
     res = client.post("/shorten", json={"url": "https://example.com/new"})
 
-    assert res.status_code == 500
-    detail = res.json()["detail"]
-    assert isinstance(detail, str)
-    assert detail != ""
-    assert len(calls) == 5  # 最初の1回を含めて、ちょうど5回試してから、あきらめた
-    assert ShortURL.objects.count() == 1  # 新しい行は増えていない
+    # ✍️ 第8回 穴③: ここを書く（6行）
+    raise NotImplementedError(f"✍️ 第8回 穴③ がまだ空です（今のステータス: {res.status_code}）")
