@@ -48,9 +48,7 @@ function Login() {
                 </p>
                 <button type="submit">ログイン</button>
             </form>
-            <p>
-                または <a href="/api/auth/oauth/login">Keycloak でログイン</a>
-            </p>
+            {/* ✍️ oauth 第1回 穴②: ここに「Keycloak でログイン」のリンクを書く（3行） */}
         </main>
     );
 }

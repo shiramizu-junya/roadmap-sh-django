@@ -28,9 +28,7 @@ REDIRECT_URI = "http://localhost:5173/api/auth/oauth/callback"
 def oauth_login(request: HttpRequest) -> HttpResponseRedirect:
     """ブラウザを、Keycloak のログイン画面へ送る（認可リクエスト）。"""
     params: dict[str, str] = {
-        "response_type": "code",  # 「終わったら、引換券（code）をください」
-        "client_id": CLIENT_ID,  # 頼んでいるのは、どのアプリか
-        "redirect_uri": REDIRECT_URI,  # 終わったら、ブラウザをどこへ戻すか
+        # ✍️ oauth 第1回 穴①: ここを書く（3行。Keycloak に渡す3つ）
     }
     return HttpResponseRedirect(f"{KEYCLOAK_URL}/auth?{urlencode(params)}")
 
