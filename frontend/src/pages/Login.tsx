@@ -23,7 +23,8 @@ function Login() {
             {error && <p>ログインできませんでした: {error}</p>}
             {searchParams.get("oauth") === "received" && (
                 <p>
-                    Keycloak から引換券（code）が届きました。まだログインはしていません（第2回で、ここからログインします）
+                    Keycloak
+                    から引換券（code）が届きました。まだログインはしていません（第2回で、ここからログインします）
                 </p>
             )}
             <form onSubmit={handleSubmit}>
@@ -48,7 +49,9 @@ function Login() {
                 </p>
                 <button type="submit">ログイン</button>
             </form>
-            {/* ✍️ oauth 第1回 穴②: ここに「Keycloak でログイン」のリンクを書く（3行） */}
+            <p>
+                または <a href="/api/auth/oauth/login">Keycloak でログイン</a>
+            </p>
         </main>
     );
 }
