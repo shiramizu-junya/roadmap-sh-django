@@ -1,8 +1,8 @@
 # oauth 第2回（応用）: Keycloak から戻ると、「kc-hanako でログイン中」と出る
 
-**重要度**: 🔴 毎日使う。「Google でログイン」を付けたアプリは、裏でかならずこの回の引き換え（code → 身分証）をしています。ここが分かると、ログインがうまくいかないときに「ブラウザ側か、サーバーどうしか」を切り分けられます。
+**重要度**: 🔴 毎日使う。「Google でログイン」を付けたアプリは、裏でかならずこの回の引き換え（code → 身分証。身分証の正式名称はアクセストークン）をしています。ここが分かると、ログインがうまくいかないときに「ブラウザ側か、サーバーどうしか」を切り分けられます。
 **前提**:
-- oauth 第1回: 「Keycloak でログイン」を押すと、引換券（code）を持って戻ってくる
+- oauth 第1回: 「Keycloak でログイン」を押すと、引換券（認可コード。code）を持って戻ってくる
 - MX session-auth: `auth.login(request, user)` でセッションの Cookie を出す
 **この回で新しく学ぶこと**:
 - **トークンリクエスト**: このアプリが、Keycloak に**直接**（ブラウザを通さずに）code を持って行き、身分証（アクセストークン）に引き換える
@@ -20,7 +20,7 @@
 
 <details><summary>答え</summary>
 
-`code` は、それだけでは何もできない**引換券**だからです。身分証（アクセストークン）とは違い、API も呼べません。しかも **1回だけ使えて、すぐ切れます**（Keycloak では60秒）。
+`code` は、それだけでは何もできない**引換券（認可コード）**だからです。身分証（アクセストークン）とは違い、API も呼べません。しかも **1回だけ使えて、すぐ切れます**（Keycloak では60秒）。
 
 今日は、その引換券を、このアプリが Keycloak に持って行きます。そのとき「引換券を拾っただけの人」が引き換えられないように、何を一緒に見せるのか。それが今日の中心です。
 
@@ -30,7 +30,7 @@
 
 ## ① 今日できるようになること
 
-**ログインのページの「Keycloak でログイン」を押し、Keycloak で合言葉を打つと、ログインのページに戻ってきて「kc-hanako でログイン中（Keycloak）」と出ます。** 第1回の「引換券が届きました（まだログインはしていません）」が、**本当のログイン**に変わります。
+**ログインのページの「Keycloak でログイン」を押し、Keycloak で合言葉（パスワード）を打つと、ログインのページに戻ってきて「kc-hanako でログイン中（Keycloak）」と出ます。** 第1回の「引換券（認可コード）が届きました（まだログインはしていません）」が、**本当のログイン**に変わります。
 
 ```mermaid
 flowchart LR
@@ -79,7 +79,7 @@ flowchart LR
 
 - **A.** 身分証の中身を、このアプリが自分で読む（中身は JWT。本編 2-6 で中身を開いて見た、あの形）
 - **B.** 身分証を Keycloak に見せて、「これはだれの身分証？ まだ有効？」と聞く
-- **C.** 身分証を Keycloak の「利用者の情報」の窓口（`/userinfo`）に見せて、プロフィールをもらう
+- **C.** 身分証を Keycloak の「利用者の情報」の窓口（エンドポイント。`/userinfo`）に見せて、プロフィールをもらう
 
 どれにするか、理由を一言で決めてください。
 
@@ -122,7 +122,7 @@ uv run pytest tests/test_oauth.py
 
 → **5 passed**。
 
-> 💡 初めて Keycloak でログインすると、Django の DB に `kc-hanako` という User が1人できます（合言葉は持たない User です。穴②で見ます）。2回目からは、同じ User を使います。
+> 💡 初めて Keycloak でログインすると、Django の DB に `kc-hanako` という User が1人できます（パスワードを持たない User です。穴②で見ます）。2回目からは、同じ User を使います。
 
 見本を触り終えたら、まだ穴の状態には戻らずに、そのまま ③ に進んでください。
 
@@ -130,7 +130,7 @@ uv run pytest tests/test_oauth.py
 
 ## ③ 裏のやり取りを見る
 
-**🤔 先に考える**: 第1回の Network タブ（Doc）には5行が並びました。今日は、code を身分証に引き換えるやり取りが増えます。Network タブの行は増えると思いますか？ **A. 増える（Keycloak の /token 行きの行が出る）** / **B. 増えない**
+**🤔 先に考える**: 第1回の Network タブ（Doc）には5行が並びました。今日は、code を身分証（アクセストークン）に引き換えるやり取りが増えます。Network タブの行は増えると思いますか？ **A. 増える（Keycloak の /token 行きの行が出る）** / **B. 増えない**
 
 <details><summary>答え</summary>
 
@@ -175,7 +175,7 @@ uv run pytest tests/test_oauth.py
 
 これが (5)(6) です。Django は、(4) の返事を返す**前に**、Keycloak と2往復しています。
 
-> 💡 ログには、返ってきた項目の**名前だけ**を出しています（`post_form` の中の `logger.info`）。身分証の**中身**をログに出すと、ログを読める人がだれでもその身分証を使えてしまうからです。
+> 💡 ログには、返ってきた項目の**名前だけ**を出しています（`post_form` の中の `logger.info`）。身分証（アクセストークン）の**中身**をログに出すと、ログを読める人がだれでもその身分証を使えてしまうからです。
 
 ### 見たものを図にすると
 
@@ -202,16 +202,16 @@ sequenceDiagram
 
 > 📇 **アクセストークン** — 正式名称: **access token**（この教材では「身分証」と呼ぶ）
 > かみくだくと: 「この人（kc-hanako）が、このアプリ（django-app）に許可を出した」ことを示す札です。期限は短く、Keycloak では5分です。
-> 似たものとの違い: code（引換券）は1回きり・60秒で、それだけでは何もできません。アクセストークンは、期限内なら何度でも見せられます。だから、ブラウザを通る道（アドレス欄）には載せず、サーバーどうしの道で受け取ります。本編 2-6 の JWT の access と同じ役割ですが、今日の身分証を出したのは Keycloak です。
+> 似たものとの違い: code（引換券。認可コード）は1回きり・60秒で、それだけでは何もできません。アクセストークンは、期限内なら何度でも見せられます。だから、ブラウザを通る道（アドレス欄）には載せず、サーバーどうしの道で受け取ります。本編 2-6 の JWT の access と同じ役割ですが、今日の身分証を出したのは Keycloak です。
 > 根拠: https://datatracker.ietf.org/doc/html/rfc6749#section-1.4
 
 > 📇 **クライアントシークレット** — 正式名称: **client secret**（この教材では「アプリの合言葉」と呼ぶ）
-> かみくだくと: Keycloak とこのアプリ（サーバー）だけが知っている、**アプリの**合言葉です。利用者の合言葉（kcpass123）とは別のものです。
+> かみくだくと: Keycloak とこのアプリ（サーバー）だけが知っている、**アプリの**合言葉（パスワード）です。利用者の合言葉（kcpass123）とは別のものです。
 > この教材では: `keycloak/realm.json` の `"secret": "django-secret"` と、`accounts/oauth.py` の `CLIENT_SECRET`。ブラウザには一度も渡りません（React のコードにも書きません。書くと、だれでも見られます）。
 > 根拠: https://datatracker.ietf.org/doc/html/rfc6749#section-2.3.1
 
 > 📇 **トークンイントロスペクション** — 正式名称: **OAuth 2.0 Token Introspection（RFC 7662）**
-> かみくだくと: 身分証を発行した窓口に見せて、「まだ有効？ だれのもの？」と聞くことです。窓口は、有効なら `"active": true` と持ち主の情報を、無効なら `"active": false` だけを返します。
+> かみくだくと: 身分証を発行した窓口（認可サーバー。Keycloak）に見せて、「まだ有効？ だれのもの？」と聞くことです。窓口は、有効なら `"active": true` と持ち主の情報を、無効なら `"active": false` だけを返します。
 > 根拠: https://datatracker.ietf.org/doc/html/rfc7662#section-2
 
 見終わったら、2つのファイルを穴の状態に戻します。
@@ -254,7 +254,7 @@ flowchart LR
 
 ### チャンク①: 穴① — 引き換えの窓口に渡す5つ（`accounts/oauth.py`）
 
-穴の状態の `oauth_callback` の始めは、こうなっています。`post_form`（見本で用意）は、Keycloak の窓口に**直接** POST して、返ってきた JSON を辞書にする関数です。
+穴の状態の `oauth_callback` の始めは、こうなっています。`post_form`（見本で用意）は、Keycloak の窓口（エンドポイント）に**直接** POST して、返ってきた JSON を辞書にする関数です。
 
 ```python
     try:
@@ -267,7 +267,7 @@ flowchart LR
         )
 ```
 
-**🤔 先に考える**: 引き換えの窓口に `code` だけを持って行ったとします。もし `code` が途中で盗まれていたら、盗んだ人も同じように窓口へ持って行けてしまいます。窓口が「**持ってきたのは、本当にこのアプリか**」を確かめるには、`code` のほかに何を見せればいいでしょう？ **A. 利用者の合言葉（kcpass123）** / **B. アプリの名前と、アプリの合言葉**
+**🤔 先に考える**: 引き換えの窓口に `code` だけを持って行ったとします。もし `code` が途中で盗まれていたら、盗んだ人も同じように窓口へ持って行けてしまいます。窓口が「**持ってきたのは、本当にこのアプリか**」を確かめるには、`code` のほかに何を見せればいいでしょう？ **A. 利用者の合言葉（パスワード。kcpass123）** / **B. アプリの名前と、アプリの合言葉（クライアントシークレット）**
 
 <details><summary>答え</summary>
 
@@ -323,15 +323,15 @@ flowchart LR
 
 画面でも試せます。「Keycloak でログイン」→ Sign In すると、`?oauth=loggedin` に戻りますが、**名前は出ません**。ターミナル2には `← Keycloak から 200（access_token, …）` まで出ています。引き換えはできたけれど、まだだれもログインさせていない状態です。
 
-**🔎 答えの見つけ方**: 窓口に渡すものの一覧は、OAuth の規格（RFC 6749）の「4.1.3. Access Token Request」にあります。窓口の住所は、http://localhost:8080/realms/roadmap/.well-known/openid-configuration の `token_endpoint` に書いてあります。根拠: https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.3
+**🔎 答えの見つけ方**: 窓口に渡すものの一覧は、OAuth の規格（RFC 6749）の「4.1.3. Access Token Request」にあります。窓口の住所（URL）は、http://localhost:8080/realms/roadmap/.well-known/openid-configuration の `token_endpoint` に書いてあります。根拠: https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.3
 
 **🔬 1行ずつ分解**
 
 | 部品 | 読み方（正式名称） | 意味 | 無いと / 変えるとどうなる（Keycloak の返事） |
 | --- | --- | --- | --- |
-| `"grant_type": "authorization_code"` | グラントタイプ | 「認可コードを持ってきたので、身分証をください」 | 400 `Missing form parameter: grant_type` |
+| `"grant_type": "authorization_code"` | グラントタイプ | 「認可コードを持ってきたので、身分証（アクセストークン）をください」 | 400 `Missing form parameter: grant_type` |
 | `"code": code` | 認可コード | 第1回で (4) に付いてきた引換券 | 使用済み・60秒より古いと 400 `Code not valid` |
-| `"redirect_uri": REDIRECT_URI` | リダイレクト URI | 認可リクエスト（第1回の穴①）と**同じ**戻り先 | 無い・違うと 400 `Incorrect redirect_uri` |
+| `"redirect_uri": REDIRECT_URI` | リダイレクト URI | 認可リクエスト（第1回の穴①）と**同じ**戻り先（リダイレクト URI） | 無い・違うと 400 `Incorrect redirect_uri` |
 | `"client_id": CLIENT_ID` | クライアント ID | このアプリの名前 | 401 `Invalid client or Invalid client credentials` |
 | `"client_secret": CLIENT_SECRET` | クライアントシークレット | このアプリの合言葉 | 無い・違うと 401 `Invalid client or Invalid client credentials` |
 | `post_form(…)`（見本で用意） | ― | `urllib`（Python に最初から入っている道具）で、フォームの形（`a=1&b=2`）にして POST し、返事の JSON を辞書にする | Keycloak が 400・401 を返すと `HTTPError` を投げる → `except` で `?oauth=failed` へ |
@@ -369,7 +369,7 @@ flowchart LR
 
 <details><summary>答え</summary>
 
-**B** です。`active` が `False` の返事には、そもそも `username` がありません。そして「Keycloak が有効と言わなかった身分証」で人をログインさせると、切れた身分証や取り消された身分証でも入れてしまいます。
+**B** です。`active` が `False` の返事には、そもそも `username` がありません。そして「Keycloak が有効と言わなかった身分証（アクセストークン）」で人をログインさせると、切れた身分証や取り消された身分証でも入れてしまいます。
 
 </details>
 
@@ -420,7 +420,7 @@ flowchart LR
 | 部品 | 読み方（正式名称） | 意味 | 無いと / 変えるとどうなる |
 | --- | --- | --- | --- |
 | `if not info["active"]:` | ― | Keycloak が「有効」と言わなければ止める | 無いと、`"active": False` のとき `info["username"]` で `KeyError` → 500 |
-| `user_from_keycloak(…)`（見本で用意） | ― | 同じ名前の User を探し、いなければ作る（`get_or_create`）。作るときは**合言葉を使えなくして**（`set_unusable_password`）、空のプロフィールも作る | ― |
+| `user_from_keycloak(…)`（見本で用意） | ― | 同じ名前の User を探し、いなければ作る（`get_or_create`）。作るときは**合言葉（パスワード）を使えなくして**（`set_unusable_password`）、空のプロフィールも作る | ― |
 | `auth.login(request, user)` | ― | セッションを作り、返事に `Set-Cookie: sessionid=…` を付ける（session-auth と同じ） | 無いと、引き換えまでできても、Cookie が出ず、だれもログインしない |
 
 **📖 しくみ**
@@ -431,7 +431,7 @@ flowchart LR
 
 > ⚠️ **まだ残っている危ないところ**（この回では、わざと残しています）
 > - **`username` で User を結びつけている**: Keycloak 側で、だれかが名前を `admin` に変えられたら、Django の `admin` としてログインできてしまいます。名前は変わりうるので、実務では変わらない番号（`sub`）で結びつけます → **第6回**
-> - **行きと帰りが同じ人か確かめていない**（`state` が無い）: 悪い人が、**自分の** code が付いた callback の住所をあなたに開かせると、あなたのブラウザが**悪い人として**ログインします → **第3回**
+> - **行きと帰りが同じ人か確かめていない**（`state` が無い）: 悪い人が、**自分の** code が付いた callback の住所（URL）をあなたに開かせると、あなたのブラウザが**悪い人として**ログインします → **第3回**
 > - **code を盗まれたときの守りが client_secret だけ** → **第4回**（PKCE）
 
 ---
@@ -453,7 +453,7 @@ flowchart LR
 
 画面の下の方には、`{oauthUser && <p>{oauthUser} でログイン中（Keycloak）</p>}` が用意してあります。`oauthUser` に名前が入れば、画面に出ます。
 
-**🤔 先に考える**: 「いまだれ？」を聞く先は、どちらにしますか？ **A. `${API_URL}/auth/oauth/me`（`http://127.0.0.1:8000/api/…`。今までの API の呼び方）** / **B. `/api/auth/oauth/me`（画面と同じ住所 localhost:5173 の中）**
+**🤔 先に考える**: 「いまだれ？」を聞く先は、どちらにしますか？ **A. `${API_URL}/auth/oauth/me`（`http://127.0.0.1:8000/api/…`。今までの API の呼び方）** / **B. `/api/auth/oauth/me`（画面と同じ住所（URL）、localhost:5173 の中）**
 
 <details><summary>答え</summary>
 
@@ -494,7 +494,7 @@ flowchart LR
 
 </details>
 
-**▶️ 確かめる**: 「Keycloak でログイン」→ Sign In → 「**kc-hanako でログイン中（Keycloak）**」と出れば完成です（Keycloak がログインを覚えていれば、合言葉の画面は出ずに戻ってきます）。
+**▶️ 確かめる**: 「Keycloak でログイン」→ Sign In → 「**kc-hanako でログイン中（Keycloak）**」と出れば完成です（Keycloak がログインを覚えていれば、パスワードの画面は出ずに戻ってきます）。
 
 **🔎 答えの見つけ方**: 名前が出ないときは、Network タブの **Fetch/XHR** で `me` の行を見ます。Status が 401 なら、Request Headers に `Cookie: sessionid=…` があるか（無ければ、住所が `127.0.0.1` になっていないか）。行そのものが無ければ、アドレス欄が `?oauth=loggedin` になっているか。
 
@@ -516,9 +516,9 @@ flowchart LR
 
 ### 🧪 壊してみる（同じ引換券をもう一度使う）
 
-③ の最後で、(4) の住所（`…/callback?…&code=…`）をもう一度開くと `?oauth=failed` になりました。なぜでしょう？
+③ の最後で、(4) の住所（URL。`…/callback?…&code=…`）をもう一度開くと `?oauth=failed` になりました。なぜでしょう？
 
-**予想**: 次のどれだと思いますか？ **A. 60秒たって、引換券が切れた** / **B. 引換券は1回しか使えない** / **C. Cookie が無い**
+**予想**: 次のどれだと思いますか？ **A. 60秒たって、引換券（認可コード）が切れた** / **B. 引換券は1回しか使えない** / **C. Cookie が無い**
 
 <details><summary>結果</summary>
 
@@ -531,7 +531,7 @@ Keycloak に断られた: 400 {"error":"invalid_grant","error_description":"Code
 
 答えは **B**（60秒以内に開き直しても同じです）。引換券は、1回引き換えたら使えません。
 
-もう1つ、規格に書いてある大事な動きがあります。**使用済みの引換券がもう一度持ち込まれたら、その引換券で出した身分証も取り消してよい**（RFC 6749 4.1.2）。Keycloak はそうします。curl で確かめた結果です（手順は省略）。
+もう1つ、規格に書いてある大事な動きがあります。**使用済みの引換券がもう一度持ち込まれたら、その引換券で出した身分証（アクセストークン）も取り消してよい**（RFC 6749 4.1.2）。Keycloak はそうします。curl で確かめた結果です（手順は省略）。
 
 ```
 1回目の引き換え      → access_token をもらう
@@ -575,13 +575,13 @@ git diff oauth-02-sample -- accounts/oauth.py frontend/src/pages/Login.tsx
 | 第1回の図の矢印 | 担当している行 |
 | --- | --- |
 | ② 「この人を確かめて」とブラウザを送る | `oauth_login`（第1回の穴①） |
-| ④ 引換券（code）を持たせて、ブラウザを戻す | `oauth_callback(request, code)` の引数 `code` |
-| **（今日足した）** 引換券を身分証に引き換える | 穴①（`/token` に5つ） |
+| ④ 引換券（認可コード。code）を持たせて、ブラウザを戻す | `oauth_callback(request, code)` の引数 `code` |
+| **（今日足した）** 引換券を身分証（アクセストークン）に引き換える | 穴①（`/token` に5つ） |
 | **（今日足した）** 身分証を調べて、ログインさせる | `/token/introspect` と穴② |
 
 | 観点 | session-auth（本編のセッション） | **今日（Keycloak → セッション）** |
 | --- | --- | --- |
-| 合言葉を確かめるのは | このアプリ（`authenticate`） | **Keycloak** |
+| 合言葉（パスワード）を確かめるのは | このアプリ（`authenticate`） | **Keycloak** |
 | ログインのあと、ブラウザが持つもの | `sessionid` の Cookie | **同じ**（`sessionid` の Cookie） |
 | Django の DB の User | 合言葉つき | **合言葉なし**（`set_unusable_password`） |
 | ログインまでの往復 | 1回（POST） | ブラウザ4回 ＋ サーバーどうし2回 |
@@ -620,11 +620,11 @@ git diff oauth-02-sample -- accounts/oauth.py frontend/src/pages/Login.tsx
 
 「〜だと思っていたけど、実は〜」を1行書いて、`docs/notes.md` の表に足してください。
 
-> 例: Keycloak でログインしたら、ブラウザが身分証を持つのだと思っていたけど、実は、身分証はサーバーだけが持っていて、ブラウザはいつものセッションの Cookie を持っているだけだった。
+> 例: Keycloak でログインしたら、ブラウザが身分証（アクセストークン）を持つのだと思っていたけど、実は、身分証はサーバーだけが持っていて、ブラウザはいつものセッションの Cookie を持っているだけだった。
 
 ## ✅ できるようになったこと
 
-- [ ] code を身分証に引き換えるとき、`client_secret` を一緒に見せる理由を、「code を拾った人」の場面で説明できる
+- [ ] code を身分証（アクセストークン）に引き換えるとき、`client_secret` を一緒に見せる理由を、「code を拾った人」の場面で説明できる
 - [ ] ログインのやり取りのうち、Network タブに出るものと出ないもの（ターミナル2で見るもの）を分けて言える
 - [ ] 同じ code をもう一度使うと何が起きるか（`Code not valid`、出した身分証も無効）を予想できる
 
@@ -632,7 +632,7 @@ git diff oauth-02-sample -- accounts/oauth.py frontend/src/pages/Login.tsx
 
 今日のログインは、Keycloak から戻ってきた `code` を、**だれが持ってきたかを気にせずに**引き換えています。
 
-悪い人が、Keycloak に**自分（悪い人）**としてログインし、戻り先の住所（`…/callback?code=悪い人の code`）を手に入れて、それをあなたに開かせたらどうなるでしょう？ あなたのブラウザは、だれとしてログインするでしょう？ そして、それを防ぐには、**行き（/login）と帰り（/callback）が同じブラウザか**を、どうやって確かめればいいでしょう？ 第3回は、この問いから始めます。
+悪い人が、Keycloak に**自分（悪い人）**としてログインし、戻り先の住所（リダイレクト URI。`…/callback?code=悪い人の code`）を手に入れて、それをあなたに開かせたらどうなるでしょう？ あなたのブラウザは、だれとしてログインするでしょう？ そして、それを防ぐには、**行き（/login）と帰り（/callback）が同じブラウザか**を、どうやって確かめればいいでしょう？ 第3回は、この問いから始めます。
 
 ## 🩺 詰まったら
 
@@ -642,4 +642,4 @@ git diff oauth-02-sample -- accounts/oauth.py frontend/src/pages/Login.tsx
 | --- | --- |
 | **Q1. 動いてる？** | `docker compose ps` で `db` と `keycloak` が `running` か。ターミナル2に `Starting development server at http://127.0.0.1:8000/` が出ているか（出ていなければ Ctrl+C で止めて起動し直す） |
 | **Q2. 何て言ってる？** | `?oauth=failed` になったら、ターミナル2の `Keycloak に断られた: …` の行。`Missing form parameter: grant_type`・`Invalid client credentials`・`Incorrect redirect_uri` なら穴①（🔬 の表で探す）。`Code not valid` なら、使用済みか60秒より古い code（もう一度「Keycloak でログイン」から）。500 なら、ターミナル2の最後の `Error` の行（`KeyError: 'username'` なら穴②の `active` の確かめ忘れ）。テストなら `uv run pytest tests/test_oauth.py` の `E` の行 |
-| **Q3. 呼んだら返事は来る？** | Network タブの (4) に `Set-Cookie: sessionid` があるか（無ければ穴②）。Fetch/XHR の `me` が 401 なら、Request Headers に `Cookie` があるか（無ければ穴③の住所）。ターミナル2に `→ Keycloak へ POST /token` が無ければ、callback まで届いていない（第1回の 🩺） |
+| **Q3. 呼んだら返事は来る？** | Network タブの (4) に `Set-Cookie: sessionid` があるか（無ければ穴②）。Fetch/XHR の `me` が 401 なら、Request Headers に `Cookie` があるか（無ければ、穴③の住所（URL））。ターミナル2に `→ Keycloak へ POST /token` が無ければ、callback まで届いていない（第1回の 🩺） |
