@@ -86,11 +86,7 @@ def oauth_callback(request: HttpRequest, code: str) -> HttpResponseRedirect:
         token = post_form(
             f"{KEYCLOAK_URL}/token",
             {
-                "grant_type": "authorization_code",  # 「引換券（認可コード）を持ってきました」
-                "code": code,  # その引換券
-                "redirect_uri": REDIRECT_URI,  # 引換券をもらったときと同じ戻り先
-                "client_id": CLIENT_ID,  # 引き換えに来たのは、どのアプリか
-                "client_secret": CLIENT_SECRET,  # 本当にそのアプリか（アプリの合言葉）
+                # ✍️ oauth 第2回 穴①: ここを書く（5行。引き換えの窓口に渡す5つ）
             },
         )
         # (6) 身分証を Keycloak に見せて、有効か・だれのものかを聞く（イントロスペクション）
@@ -108,10 +104,9 @@ def oauth_callback(request: HttpRequest, code: str) -> HttpResponseRedirect:
         return HttpResponseRedirect("/login?oauth=failed")
 
     # (7) 有効な身分証なら、その人として、Django のセッションでログインする
-    if not info["active"]:
-        return HttpResponseRedirect("/login?oauth=failed")
-    user = user_from_keycloak(info["username"])
-    auth.login(request, user)
+    # ✍️ oauth 第2回 穴②: ここを書く（4行。身分証が有効なら、その人で Django にログインさせる）
+    # 次の1行は仮の行。穴②を書いたら消す（書く前に「info と auth を使っていない」と怒られないため）
+    _ = (info, auth.login)
     return HttpResponseRedirect("/login?oauth=loggedin")
 
 
