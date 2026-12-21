@@ -166,6 +166,12 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        # 追加: Keycloak とのやり取り（OAuth）。ブラウザの Network タブには出ないので、ここに出す
+        "accounts.oauth": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
     },
 }
 

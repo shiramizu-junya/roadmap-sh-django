@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { login } from "../api/client";
@@ -9,6 +9,16 @@ function Login() {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
+    const [oauthUser, setOauthUser] = useState(""); // Keycloak でログインした人の名前
+
+    // Keycloak から戻ってログインできたら（?oauth=loggedin）、いまだれでログイン中かを Django に聞く
+    useEffect(() => {
+        if (searchParams.get("oauth") !== "loggedin") return;
+        // API_URL（127.0.0.1:8000）ではなく、同じ住所（/api）に聞く。ログインの Cookie は、この住所にだけ付く
+        fetch("/api/auth/oauth/me")
+            .then((res) => res.json())
+            .then((me: { username: string }) => setOauthUser(me.username));
+    }, [searchParams]);
 
     function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault(); // フォームの既定の送信（ページの読み込み直し）を止める
@@ -21,11 +31,9 @@ function Login() {
         <main>
             <h1>ログイン</h1>
             {error && <p>ログインできませんでした: {error}</p>}
-            {searchParams.get("oauth") === "received" && (
-                <p>
-                    Keycloak
-                    から引換券（code）が届きました。まだログインはしていません（第2回で、ここからログインします）
-                </p>
+            {oauthUser && <p>{oauthUser} でログイン中（Keycloak）</p>}
+            {searchParams.get("oauth") === "failed" && (
+                <p>Keycloak でのログインに失敗しました</p>
             )}
             <form onSubmit={handleSubmit}>
                 <p>

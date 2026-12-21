@@ -6,10 +6,23 @@
 - Keycloak（認可サーバー）: 合言葉を確かめて、引換券（code）を出す
 """
 
+import json
+import logging
+import os
+from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
+from django.contrib import auth
 from django.http import HttpRequest, HttpResponseRedirect
-from ninja import Router
+from ninja import Router, Schema
+from ninja.security import django_auth
+
+from .models import Profile, User
+
+# Keycloak とのやり取りを、runserver の画面に出す（config/settings.py の LOGGING）
+logger = logging.getLogger(__name__)
 
 # Keycloak でログインする API 一式。URL の頭（/auth/oauth）は config/api.py で決める
 router = Router()
@@ -19,6 +32,11 @@ KEYCLOAK_URL = "http://localhost:8080/realms/roadmap/protocol/openid-connect"
 
 # Keycloak に登録した、このアプリの名前（keycloak/realm.json の clientId）
 CLIENT_ID = "django-app"
+
+# Keycloak に登録した、このアプリの合言葉（keycloak/realm.json の secret）。
+# Keycloak と、このアプリ（サーバー）だけが知っている。ブラウザには渡さない。
+# 本番ではコードに書かず、環境変数で渡す。手元の練習用だけ、既定値を置く
+CLIENT_SECRET = os.environ.get("KEYCLOAK_CLIENT_SECRET", "django-secret")
 
 # ログインが終わったら、Keycloak がブラウザを戻す先。画面（5173）を通って、下の callback に届く
 REDIRECT_URI = "http://localhost:5173/api/auth/oauth/callback"
@@ -35,9 +53,73 @@ def oauth_login(request: HttpRequest) -> HttpResponseRedirect:
     return HttpResponseRedirect(f"{KEYCLOAK_URL}/auth?{urlencode(params)}")
 
 
+def post_form(url: str, data: dict[str, str]) -> dict[str, Any]:
+    """Keycloak に直接 POST して、返ってきた JSON を辞書にする。
+
+    サーバーどうしのやり取りで、ブラウザは通らない。
+    Keycloak が 400 や 401 を返したら、HTTPError を投げる。
+    """
+    request = Request(url, data=urlencode(data).encode(), method="POST")
+    logger.info("→ Keycloak へ POST %s", url.removeprefix(KEYCLOAK_URL))
+    with urlopen(request, timeout=5) as response:
+        body: dict[str, Any] = json.load(response)
+    logger.info("← Keycloak から %s（%s）", response.status, ", ".join(body))
+    return body
+
+
+def user_from_keycloak(username: str) -> User:
+    """Keycloak の利用者名に当たる、Django の User を返す。初めての人なら作る。"""
+    user, created = User.objects.get_or_create(username=username)
+    if created:
+        # 合言葉は Keycloak だけが持つ。Django では、合言葉ではログインさせない
+        user.set_unusable_password()
+        user.save()
+        Profile.objects.create(user=user)  # 登録（/auth/register）と同じく、空のプロフィールも作る
+    return user
+
+
 @router.get("/callback")
 def oauth_callback(request: HttpRequest, code: str) -> HttpResponseRedirect:
-    """Keycloak から戻ってきたブラウザを受け取る。"""
-    # code（引換券）は、第2回で Keycloak に渡して、身分証に引き換える。
-    # 今は、届いたことを画面に知らせるだけ
-    return HttpResponseRedirect("/login?oauth=received")
+    """Keycloak から戻ってきたブラウザを受け取り、code を身分証に引き換えて、ログインさせる。"""
+    try:
+        # (5) 引換券（code）を、身分証（アクセストークン）に引き換える
+        token = post_form(
+            f"{KEYCLOAK_URL}/token",
+            {
+                "grant_type": "authorization_code",  # 「引換券（認可コード）を持ってきました」
+                "code": code,  # その引換券
+                "redirect_uri": REDIRECT_URI,  # 引換券をもらったときと同じ戻り先
+                "client_id": CLIENT_ID,  # 引き換えに来たのは、どのアプリか
+                "client_secret": CLIENT_SECRET,  # 本当にそのアプリか（アプリの合言葉）
+            },
+        )
+        # (6) 身分証を Keycloak に見せて、有効か・だれのものかを聞く（イントロスペクション）
+        info = post_form(
+            f"{KEYCLOAK_URL}/token/introspect",
+            {
+                "token": token["access_token"],
+                "client_id": CLIENT_ID,
+                "client_secret": CLIENT_SECRET,
+            },
+        )
+    except HTTPError as error:
+        # Keycloak に断られた（引換券が古い・使用済み、アプリの合言葉が違う など）。理由はログに出す
+        logger.warning("Keycloak に断られた: %s %s", error.code, error.read().decode())
+        return HttpResponseRedirect("/login?oauth=failed")
+
+    # (7) 有効な身分証なら、その人として、Django のセッションでログインする
+    if not info["active"]:
+        return HttpResponseRedirect("/login?oauth=failed")
+    user = user_from_keycloak(info["username"])
+    auth.login(request, user)
+    return HttpResponseRedirect("/login?oauth=loggedin")
+
+
+class MeOut(Schema):
+    username: str
+
+
+@router.get("/me", response=MeOut, auth=django_auth)
+def oauth_me(request: HttpRequest):
+    """(9) セッションの Cookie を見て、いまログインしている人を返す。"""
+    return request.user
