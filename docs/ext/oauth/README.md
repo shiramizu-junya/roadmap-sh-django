@@ -41,3 +41,4 @@ roadmap.sh/backend の **OAuth**（紫: おすすめ）と **OpenID**（灰色: 
 ## 教材
 
 - [第1回: 「Keycloak でログイン」を押すと、引換券（code）を持って戻ってくる](01-keycloak-login.md)
+- [第2回: Keycloak から戻ると、「kc-hanako でログイン中」と出る](02-token-exchange.md)
