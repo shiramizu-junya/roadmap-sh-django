@@ -7,7 +7,7 @@
             "secret": "django-secret",
             "publicClient": false,
             "standardFlowEnabled": true,
-            "redirectUris": []
+            "redirectUris": ["http://localhost:5173/api/auth/oauth/callback"]
         }
     ],
     "users": [
