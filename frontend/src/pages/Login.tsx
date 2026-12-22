@@ -36,11 +36,7 @@ function Login() {
                 <p>Keycloak でのログインに失敗しました</p>
             )}
             {/* 行きと帰りの番号（state）が合わない = このブラウザが始めたログインではない */}
-            {searchParams.get("oauth") === "state_mismatch" && (
-                <p>
-                    このブラウザで始めたログインではないため、ログインしませんでした
-                </p>
-            )}
+            {/* ✍️ oauth 第3回 穴③: ここに、?oauth=state_mismatch のときの知らせを書く（3〜5行） */}
             <form onSubmit={handleSubmit}>
                 <p>
                     <label>
