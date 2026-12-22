@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OAuth の流れを図で見る（第1〜3回）</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1f2328; --sub: #59636e; --line: #d0d7de;
+    --front: #2f6fdd; --back: #c26a00; --human: #8250df; --self: #1a7f37;
+    --bad: #d1242f; --bad-bg: #ffe0e0; --good-bg: #dcfce7; --hi-bg: #fff3c4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --card: #1f2328; --ink: #e6edf3; --sub: #9198a1; --line: #3d444d;
+      --front: #4c8dff; --back: #e3953a; --human: #b38cff; --self: #3fb950;
+      --bad: #f85149; --bad-bg: #3d1518; --good-bg: #12301d; --hi-bg: #3b3113;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.7; }
+  header, main { max-width: 1240px; margin: 0 auto; padding: 12px 20px; }
+  h1 { font-size: 1.35rem; margin: 8px 0 2px; }
+  h2 { font-size: 1.05rem; margin: 18px 0 6px; }
+  .sub { color: var(--sub); font-size: .9rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+  button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button[aria-pressed="true"] { outline: 2px solid var(--front); border-color: var(--front); }
+  .tab-bad[aria-pressed="true"] { outline-color: var(--bad); border-color: var(--bad); }
+  .tab-good[aria-pressed="true"] { outline-color: var(--self); border-color: var(--self); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .question { margin: 6px 0 10px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--ink); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+  .lane-head rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .lane-head .who { font-weight: 700; font-size: 15px; }
+  .lane-head .term { font-size: 12px; fill: var(--sub); }
+  .lane-line { stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 4; }
+  .step { cursor: pointer; transition: opacity .2s; }
+  .step.future { opacity: .07; }
+  .step.past { opacity: .45; }
+  .step.now { opacity: 1; }
+  .step .hit { fill: transparent; }
+  .step.now .hit { fill: var(--hi-bg); }
+  .arrow { fill: none; stroke-width: 2.2; }
+  .k-front .arrow { stroke: var(--front); }
+  .k-back .arrow { stroke: var(--back); stroke-width: 4; }
+  .k-human .arrow { stroke: var(--human); stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 3; }
+  .step.now .arrow { stroke-width: 3.5; }
+  .step.now.k-back .arrow { stroke-width: 5.5; }
+  .label { font-size: 13px; }
+  .num { font-size: 12px; font-weight: 700; }
+  .k-front .num { fill: var(--front); }
+  .k-back .num { fill: var(--back); }
+  .k-human .num { fill: var(--human); }
+  .k-self .num { fill: var(--self); }
+  .selfbox { fill: var(--card); stroke: var(--self); stroke-width: 2; }
+  .k-stop .selfbox { fill: var(--bad-bg); stroke: var(--bad); }
+  .k-ok .selfbox { fill: var(--good-bg); }
+  .k-stop .num { fill: var(--bad); }
+  .memo rect { fill: var(--card); stroke: var(--line); }
+  .memo .t { font-size: 11.5px; fill: var(--sub); }
+  .memo .v { font-size: 12.5px; }
+  .memo .changed rect, .memo rect.changed { fill: var(--hi-bg); }
+  aside { position: sticky; top: 10px; }
+  aside h3 { margin: 0 0 4px; font-size: 1.02rem; }
+  aside .kind { display: inline-block; font-size: .78rem; padding: 0 8px; border-radius: 10px; color: #fff; margin-bottom: 4px; }
+  aside dl { margin: 6px 0 0; }
+  aside dt { font-weight: 600; font-size: .82rem; color: var(--sub); margin-top: 8px; }
+  aside dd { margin: 2px 0 0; font-size: .93rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--sub); }
+  .legend span::before { content: ""; display: inline-block; width: 30px; height: 0; vertical-align: middle; margin-right: 6px; }
+  .lg-front::before { border-top: 2.5px solid var(--front); }
+  .lg-back::before { border-top: 5px solid var(--back); }
+  .lg-human::before { border-top: 3px dotted var(--human); }
+  .lg-self::before { border: 2px solid var(--self); height: 12px !important; width: 18px !important; border-radius: 3px; }
+  code { font-family: ui-monospace, monospace; font-size: .88em; background: color-mix(in srgb, var(--line) 35%, transparent); padding: 0 4px; border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; background: var(--card); font-size: .88rem; }
+  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, var(--line) 30%, transparent); }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--front); }
+  .hidden { display: none; }
+  .fc .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .fc .q { fill: var(--hi-bg); stroke: var(--back); }
+  .fc .ok { fill: var(--good-bg); stroke: var(--self); }
+  .fc .ng { fill: var(--bad-bg); stroke: var(--bad); }
+  .fc .new { stroke-width: 3.5; }
+  .fc line, .fc path { stroke: var(--sub); stroke-width: 1.8; fill: none; }
+  .fc .yes { fill: var(--self); font-size: 12px; font-weight: 700; }
+  .fc .no { fill: var(--bad); font-size: 12px; font-weight: 700; }
+  .fc .small { font-size: 11.5px; fill: var(--sub); }
+  kbd { font-family: ui-monospace, monospace; font-size: .8em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OAuth の流れを図で見る（oauth 第1〜3回）</h1>
+  <div class="sub">上のボタンで場面を選び、「次へ ▶」（または <kbd>→</kbd> キー）で1歩ずつ進めます。矢印をクリックすると、その歩に飛べます。右の欄に、その歩の説明が出ます。</div>
+  <div class="bar" id="tabs">
+    <button data-tab="normal">① 全体の流れ（state あり）</button>
+    <button data-tab="attack" class="tab-bad">② 攻撃：state なし（第2回のコード）</button>
+    <button data-tab="defend" class="tab-good">③ 守り：state あり（第3回のコード）</button>
+    <button data-tab="flow">④ callback の分かれ道</button>
+  </div>
+  <div class="legend">
+    <span class="lg-front">ブラウザが通る道（Network タブに出る）</span>
+    <span class="lg-back">裏口：サーバーどうし（runserver のログに出る）</span>
+    <span class="lg-human">人から人（メール・チャット）</span>
+    <span class="lg-self">その場でやること</span>
+  </div>
+</header>
+
+<main>
+  <div id="seq-view">
+    <div class="card question" id="question"></div>
+    <div class="bar">
+      <button id="first">⏮ 最初から</button>
+      <button id="prev">◀ 前へ</button>
+      <button id="next">次へ ▶</button>
+      <button id="all" aria-pressed="false">全部を表示</button>
+      <span class="sub" id="counter"></span>
+    </div>
+    <div class="layout">
+      <div class="card"><svg id="seq" role="img" aria-label="シーケンス図"></svg></div>
+      <aside class="card" id="panel"></aside>
+    </div>
+  </div>
+
+  <div id="flow-view" class="hidden">
+    <div class="card question">
+      <b>❓ callback（<code>oauth_callback</code>）は、戻ってきたブラウザを、どの順で疑うか。</b><br>
+      上から順に確かめ、どこか1つでも「いいえ」なら、ログインさせずに戻します。太い枠が第3回で足す所（穴②）です。
+    </div>
+    <div class="layout">
+      <div class="card"><svg id="fc" class="fc" viewBox="0 0 760 640" role="img" aria-label="callback の分かれ道"></svg></div>
+      <aside class="card">
+        <h3>どの確かめが、何を防ぐか</h3>
+        <table>
+          <tr><th>確かめ</th><th>防ぐこと</th><th style="white-space:nowrap">回</th></tr>
+          <tr><td>state が控えと同じか</td><td>ほかの人が始めたログインを、このブラウザで続けさせられる（ログイン CSRF）</td><td style="white-space:nowrap">第3回</td></tr>
+          <tr><td>code を引き換えられたか</td><td>拾った・古い・使用済みの code（アプリの合言葉＝クライアントシークレットを知らない人は引き換えられない）</td><td style="white-space:nowrap">第2回</td></tr>
+          <tr><td>身分証が有効か（active）</td><td>切れた・取り消された身分証（アクセストークン）</td><td style="white-space:nowrap">第2回</td></tr>
+        </table>
+        <h3 style="margin-top:14px">なぜ state を一番先に見るのか</h3>
+        <p>code を Keycloak に持って行く前に止めれば、悪い人の code を使うこと自体が起きません。引き換えてから確かめると、その間に、悪い人の身分証が手元に届いてしまいます。</p>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<script>
+// ---- 登場人物 ---------------------------------------------------------------
+const P = {
+  atk: { who: "悪い人（kc-taro）", term: "攻撃者のブラウザ" },
+  you: { who: "あなた", term: "ブラウザ（localhost:5173）" },
+  dj:  { who: "お店", term: "Django（このアプリ）" },
+  kc:  { who: "役所", term: "Keycloak（認可サーバー）" },
+};
+
+// kind: front = ブラウザが通る道 / back = 裏口 / human = 人から人 / self = その場で
+// memo: その歩のあとの「持ち物・控え」。前の歩から引き継ぎ、変わった所が光る
+const SCENES = {
+  normal: {
+    lanes: ["you", "dj", "kc"],
+    question: "<b>❓ この場面の問い</b>: 「Keycloak でログイン」を押してから「kc-hanako でログイン中」と出るまで、だれが、だれに、何を渡しているか。<br>見る所: 青い線（ブラウザが通る）とオレンジの太い線（裏口）の違い。お店（Django）の「控え」がいつ書かれ、いつ消えるか。",
+    memo0: { you: "Cookie: なし", dj: "控え: なし", kc: "ログイン中の人: なし" },
+    steps: [
+      { from: "you", to: "dj", kind: "front", num: "(1)", label: "「Keycloak でログイン」を押す",
+        title: "ログインを始める", what: "あなたが、ログインのページの「Keycloak でログイン」を押します。ブラウザは、お店（Django）の <code>/api/auth/oauth/login</code> を開きます。",
+        term: "認可リクエストの始まり（authorization request）", where: "Network タブ（Doc）の1行目。302", code: "<code>accounts/oauth.py</code> の <code>oauth_login</code>" },
+      { at: "dj", kind: "self", num: "穴①", label: "番号札（state）を作って控える",
+        memo: { dj: "控え: state=A7f3…（あなたのセッション）" },
+        title: "番号札（state）を作り、控えておく", what: "お店は、推測できない番号（例: <code>A7f3…</code>）をその場で作ります。そして「<b>このブラウザ</b>に、この番号を渡した」と、あなたのセッション（お店の控え帳の1ページ）に書いておきます。",
+        term: "state（ステート）。中身は <code>secrets.token_urlsafe(16)</code> で作る乱数。控える場所は <code>request.session[\"oauth_state\"]</code>", where: "見えない（お店の中）", code: "第3回 穴①" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "302「役所へ行って」＋番号札",
+        memo: { you: "Cookie: sessionid（お店の控え帳の番号）" },
+        title: "役所へ送り出す", what: "お店は「役所（Keycloak）へ行って、本人確認してきて」と返します（302 リダイレクト）。行き先の住所（URL）に、<code>client_id</code>・<code>redirect_uri</code>・<b><code>state=A7f3…</code></b> が付いています。同時に、控え帳の番号（<code>sessionid</code> の Cookie）もブラウザに渡します。",
+        term: "リダイレクト（redirect）・Set-Cookie", where: "(1) の Response Headers の <code>Location</code>（state が付いている）と <code>Set-Cookie: sessionid</code>", code: "穴①のつづき（<code>\"state\": state</code>）" },
+      { from: "you", to: "kc", kind: "front", num: "(2)", label: "役所の窓口へ（state=A7f3…）",
+        title: "役所の窓口に着く", what: "ブラウザは、言われた住所（Keycloak の <code>/auth</code>）を開きます。役所は、ログインの画面を出します。役所は、番号札（state）の中身を気にしません。<b>預かって、帰りにそのまま返すだけ</b>です。",
+        term: "認可エンドポイント（authorization endpoint）", where: "Network タブ（Doc）の (2)。URL に <code>state=</code>", code: "なし（Keycloak）" },
+      { from: "you", to: "kc", kind: "front", num: "(3)", label: "パスワードを打つ（役所にだけ）",
+        memo: { kc: "ログイン中の人: kc-hanako" },
+        title: "パスワードは役所にだけ打つ", what: "あなたは <code>kc-hanako</code> / <code>kcpass123</code> を打ちます。パスワードは役所（Keycloak）にだけ届きます。お店は、パスワードを一度も見ません。",
+        term: "リソースオーナーの認証（resource owner authentication）", where: "Network タブ（Doc）の (3)", code: "なし（Keycloak）" },
+      { from: "kc", to: "you", kind: "front", num: "", label: "302「お店へ戻って」code＋番号札",
+        memo: { you: "Cookie: sessionid ／ 手元の住所: code=X, state=A7f3…" },
+        title: "引換券（code）と番号札を持たせて戻す", what: "役所は、引換券（認可コード。<code>code=X</code>）を作ります。そして、行きに預かった番号札（<code>state=A7f3…</code>）を<b>そのまま</b>付けて、「お店の戻り先（リダイレクト URI）へ戻って」と返します。",
+        term: "認可レスポンス（authorization response）", where: "(3) の Response Headers の <code>Location</code>", code: "なし（Keycloak）" },
+      { from: "you", to: "dj", kind: "front", num: "(4)", label: "callback へ（code・state・Cookie）",
+        title: "お店に戻る", what: "ブラウザは、お店の <code>/api/auth/oauth/callback?code=X&state=A7f3…</code> を開きます。同じ住所（localhost）なので、控え帳の番号（<code>sessionid</code> の Cookie）も自動で付きます。",
+        term: "リダイレクト URI（redirect URI）・callback", where: "Network タブ（Doc）の (4)", code: "<code>oauth_callback(request, code, state)</code>" },
+      { at: "dj", kind: "self ok", num: "穴②", label: "控えと比べる → 同じ。控えを消す",
+        memo: { dj: "控え: なし（使ったので消した）" },
+        title: "行きと帰りの番号札を比べる", what: "お店は、Cookie の番号から、あなたのセッション（控え帳のページ）を開きます。控えの <code>A7f3…</code> と、帰ってきた <code>state=A7f3…</code> を比べます。<b>同じ</b>なので、「このブラウザが自分で始めたログインの続きだ」と分かります。控えは1回使ったら消します（同じ住所を2回使えないように）。",
+        term: "state の検証（CSRF 対策。RFC 6749 10.12）", where: "見えない（お店の中）。違ったら <code>?oauth=state_mismatch</code>", code: "第3回 穴②" },
+      { from: "dj", to: "kc", kind: "back", num: "(5)", label: "裏口: code ＋ アプリの合言葉",
+        title: "引換券を身分証に引き換える", what: "お店は、ブラウザを通さずに、役所の裏口（<code>/token</code>）へ直接行きます。引換券（code）と一緒に、お店の名前（<code>client_id</code>）と合言葉（クライアントシークレット）を見せます。",
+        term: "トークンリクエスト（token request）", where: "runserver のログ: <code>→ Keycloak へ POST /token</code>", code: "第2回 穴①" },
+      { from: "kc", to: "dj", kind: "back", num: "", label: "身分証（アクセストークン）",
+        title: "身分証を受け取る", what: "役所は、引換券を「使用済み」にして、身分証（アクセストークン）を返します。身分証は、お店（サーバー）だけが持ちます。ブラウザには渡しません。",
+        term: "アクセストークン（access token）", where: "runserver のログ: <code>← Keycloak から 200（access_token, …）</code>", code: "<code>token = post_form(…)</code>" },
+      { from: "dj", to: "kc", kind: "back", num: "(6)", label: "裏口: 「この身分証はだれの？」",
+        title: "身分証がだれのものかを聞く", what: "お店は、身分証を役所に見せて「まだ有効？ だれの？」と聞きます。",
+        term: "トークンイントロスペクション（token introspection。RFC 7662）", where: "runserver のログ: <code>→ Keycloak へ POST /token/introspect</code>", code: "<code>info = post_form(…)</code>" },
+      { from: "kc", to: "dj", kind: "back", num: "", label: "active: true, username: kc-hanako",
+        title: "「kc-hanako です」", what: "役所が「有効です。kc-hanako のものです」と答えます。ここで初めて、お店は<b>だれか</b>を知ります。",
+        term: "active・username", where: "runserver のログ: <code>← Keycloak から 200（…, username, active）</code>", code: "<code>info[\"active\"]</code>・<code>info[\"username\"]</code>" },
+      { at: "dj", kind: "self", num: "(7)", label: "auth.login → kc-hanako でログイン",
+        memo: { dj: "控え: ログイン中 = kc-hanako" },
+        title: "お店のセッションでログインさせる", what: "お店は、控え帳のページに「このブラウザは kc-hanako」と書きます（<code>auth.login</code>）。",
+        term: "セッション（session）", where: "見えない（お店の中）", code: "第2回 穴②" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "302 /login?oauth=loggedin ＋ Cookie",
+        memo: { you: "Cookie: sessionid（新しい番号。kc-hanako のページ）" },
+        title: "ログインのページへ戻す", what: "お店は「ログインのページへ戻って」と返し、新しい控え帳の番号（<code>sessionid</code>）を渡します。",
+        term: "Set-Cookie", where: "(4) の Response Headers の <code>Set-Cookie: sessionid</code>", code: "<code>return HttpResponseRedirect(…loggedin)</code>" },
+      { from: "you", to: "dj", kind: "front", num: "(9)", label: "「いまだれ？」（Cookie つき）",
+        title: "画面が「いまだれ？」と聞く", what: "React の画面が <code>/api/auth/oauth/me</code> に聞きます。Cookie が自動で付きます。",
+        term: "fetch・Cookie", where: "Network タブ（Fetch/XHR）の <code>me</code>", code: "第2回 穴③（<code>Login.tsx</code>）" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "{\"username\": \"kc-hanako\"}",
+        title: "「kc-hanako でログイン中」", what: "お店は、Cookie の番号から控え帳を引き、「kc-hanako」と返します。画面に「kc-hanako でログイン中（Keycloak）」と出ます。",
+        term: "", where: "画面と、<code>me</code> の Response タブ", code: "<code>oauth_me</code>" },
+    ],
+    end: "<b>🤔 ふり返り</b>: パスワードを見たのはだれ？（役所だけ）／身分証を持っているのはだれ？（お店だけ）／ブラウザが持っているのは？（お店の控え帳の番号＝Cookie だけ）",
+  },
+
+  attack: {
+    lanes: ["atk", "you", "dj", "kc"],
+    question: "<b>❓ この場面の問い</b>: 悪い人が、<b>自分の</b>ログインの続き（code 付きの callback の住所）をあなたに開かせたら、あなたのブラウザはだれとしてログインするか。<br>見る所: お店が「だれが始めたログインか」を確かめる手段を持っていないこと。",
+    memo0: { atk: "", you: "Cookie: なし", dj: "控え: なし", kc: "" },
+    steps: [
+      { from: "atk", to: "dj", kind: "front", num: "1", label: "自分のブラウザでログインを始める",
+        title: "悪い人がログインを始める", what: "悪い人は、<b>自分のパソコン</b>で、お店の <code>/api/auth/oauth/login</code> を開きます。第2回のコードには state が無いので、お店は何も控えません。",
+        term: "", where: "<code>scripts/oauth_attacker_link.py</code> がこれをやる", code: "<code>oauth_login</code>（state なし）" },
+      { from: "dj", to: "atk", kind: "front", num: "", label: "302「役所へ行って」（番号札なし）",
+        title: "役所へ送り出される", what: "お店は、いつもどおり役所へ送り出します。行き先の住所に state はありません。", term: "", where: "", code: "" },
+      { from: "atk", to: "kc", kind: "front", num: "2", label: "kc-taro のパスワードでログイン",
+        title: "悪い人は、自分のアカウントでログイン", what: "悪い人は、<b>自分の</b>アカウント（<code>kc-taro</code> / <code>kcpass456</code>）でログインします。悪いことはしていません。役所から見れば、ふつうのログインです。", term: "", where: "", code: "" },
+      { from: "kc", to: "atk", kind: "front", num: "", label: "302 callback?code=T（開かずに止める）",
+        memo: { atk: "手元の住所:／callback?code=T／（kc-taro の引換券）" },
+        title: "ログインの続きを、開かずに手元に置く", what: "役所は「お店へ戻って」と、kc-taro の引換券（<code>code=T</code>）付きの住所を返します。ふつうのブラウザなら、すぐに開いてしまいます。悪い人は<b>開かずに止めて</b>、住所だけを手に入れます。", term: "認可コード（authorization code）", where: "スクリプトの出力", code: "" },
+      { from: "atk", to: "you", kind: "human", num: "3", label: "「これ見て！」とリンクを送る",
+        title: "あなたにリンクを開かせる", what: "悪い人は、その住所を、メールやチャットで送ったり、自分のページに埋め込んだりします。引換券は60秒で切れるので、急いで開かせます。", term: "", where: "", code: "" },
+      { from: "you", to: "dj", kind: "front", num: "4", label: "callback?code=T を開く",
+        title: "あなたのブラウザが、悪い人のログインの続きを開く", what: "あなたのブラウザが、お店の callback を開きます。お店から見ると、<b>ふつうに戻ってきたブラウザと区別がつきません</b>。", term: "", where: "", code: "<code>oauth_callback(request, code)</code>" },
+      { at: "dj", kind: "self stop", num: "?", label: "だれが始めたか確かめられない",
+        title: "お店には、確かめる手段が無い", what: "お店は「このブラウザが、自分でログインを始めたか」を確かめたいのですが、行きに何も控えていないので、比べるものがありません。そのまま code を引き換えに行きます。", term: "ログイン CSRF（login cross-site request forgery）", where: "", code: "第2回のコード" },
+      { from: "dj", to: "kc", kind: "back", num: "5", label: "裏口: code=T を引き換え・照会",
+        title: "悪い人の引換券を引き換えてしまう", what: "code=T は本物の引換券で、アプリの合言葉もお店自身が見せるので、役所は引き換えます。照会すると「kc-taro のものです」。", term: "", where: "runserver のログ", code: "第2回 穴①" },
+      { from: "kc", to: "dj", kind: "back", num: "", label: "username: kc-taro", title: "「kc-taro です」", what: "役所の答えは正しいです。この身分証は本当に kc-taro のものです。問題は、<b>それを持ってきたのが kc-taro 本人のブラウザではない</b>ことです。", term: "", where: "", code: "" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "Cookie: あなたのブラウザ = kc-taro",
+        memo: { you: "Cookie: sessionid（kc-taro のページ）", dj: "控え: あなたのブラウザ = kc-taro" },
+        title: "あなたのブラウザが kc-taro になる", what: "お店は、<b>あなたのブラウザ</b>を kc-taro としてログインさせます。画面には「kc-taro でログイン中」と出ます。", term: "", where: "画面", code: "第2回 穴②" },
+      { at: "you", kind: "self stop", num: "!", label: "気づかずに住所やカードを登録すると…",
+        title: "何が困るのか", what: "あなたが気づかずに、届け先の住所や検索の履歴、カードの情報などを登録すると、それは<b>悪い人のアカウント</b>に入ります。悪い人は、あとで自分のアカウントでログインして、それを全部見られます。", term: "ログイン CSRF の被害", where: "", code: "" },
+    ],
+    end: "<b>🤔 考えてみる</b>: お店が「このブラウザが、自分で始めたログインか」を確かめるには、<b>行き</b>に何をしておけばよかったでしょう？ → 「③ 守り」の場面へ。",
+  },
+
+  defend: {
+    lanes: ["atk", "you", "dj", "kc"],
+    question: "<b>❓ この場面の問い</b>: 同じ攻撃を、state ありのお店（第3回のコード）にしたら、どこで止まるか。<br>見る所: 番号札は、<b>それを作ったブラウザのセッション</b>にだけ控えられること。",
+    memo0: { atk: "", you: "Cookie: なし", dj: "控え: なし", kc: "" },
+    steps: [
+      { from: "atk", to: "dj", kind: "front", num: "1", label: "自分のブラウザでログインを始める",
+        title: "悪い人がログインを始める", what: "攻撃の場面と同じく、悪い人が自分のパソコンでお店の <code>/login</code> を開きます。", term: "", where: "", code: "" },
+      { at: "dj", kind: "self", num: "穴①", label: "番号札 S を悪い人のセッションに控える",
+        memo: { dj: "控え: 悪い人のセッション = S ／ あなたのセッション = なし" },
+        title: "番号札は「悪い人のセッション」に控えられる", what: "お店は番号札 <code>S</code> を作り、<b>悪い人のブラウザのセッション</b>に控えます。あなたのセッションには何も書きません。", term: "state", where: "", code: "第3回 穴①" },
+      { from: "dj", to: "atk", kind: "front", num: "", label: "302「役所へ行って」state=S", title: "番号札 S を持たせて送り出す", what: "行き先の住所に <code>state=S</code> が付きます。", term: "", where: "", code: "" },
+      { from: "atk", to: "kc", kind: "front", num: "2", label: "kc-taro のパスワードでログイン", title: "悪い人は、自分のアカウントでログイン", what: "攻撃の場面と同じです。", term: "", where: "", code: "" },
+      { from: "kc", to: "atk", kind: "front", num: "", label: "302 callback?code=T&state=S（止める）",
+        memo: { atk: "手元の住所:／callback?code=T&state=S" },
+        title: "ログインの続きを手に入れる", what: "役所は、番号札 S をそのまま返します。悪い人は、開かずに住所を手に入れます。", term: "", where: "スクリプトの出力に <code>state=</code> が付く", code: "" },
+      { from: "atk", to: "you", kind: "human", num: "3", label: "「これ見て！」とリンクを送る", title: "あなたにリンクを開かせる", what: "攻撃の場面と同じです。", term: "", where: "", code: "" },
+      { from: "you", to: "dj", kind: "front", num: "4", label: "callback?code=T&state=S を開く",
+        title: "あなたのブラウザが開く", what: "あなたのブラウザが callback を開きます。付いてくる Cookie は、<b>あなたの</b> Cookie です（悪い人の Cookie は、悪い人のパソコンの中にあります）。", term: "", where: "", code: "" },
+      { at: "dj", kind: "self stop", num: "穴②", label: "あなたの控え（なし）≠ S → 止める",
+        title: "番号札が合わない", what: "お店は、<b>あなたの</b>セッションの控えを見ます。控えはありません（あなたはログインを始めていないので）。帰ってきた <code>state=S</code> と合わないので、「このブラウザが始めたログインではない」と分かります。<b>code を役所に持って行く前に</b>止めます。", term: "state の検証", where: "runserver のログに <code>→ Keycloak へ POST /token</code> が<b>出ない</b>", code: "第3回 穴②" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "302 /login?oauth=state_mismatch",
+        title: "ログインさせずに戻す", what: "画面に「このブラウザで始めたログインではないため、ログインしませんでした」と出ます。あなたのブラウザは、ログインしていないままです。", term: "", where: "画面", code: "第3回 穴③（<code>Login.tsx</code>）" },
+    ],
+    end: "<b>🤔 考えてみる</b>: 悪い人が、あなたのセッションの控え（番号札）を盗み見て、同じ番号を付ければ通るのでは？ → 控えはお店の中にあり、番号は毎回変わる推測できない乱数です。悪い人が知っているのは、<b>自分の</b>番号札 S だけです。",
+  },
+};
+
+// ---- シーケンス図を描く ----------------------------------------------------
+const svg = document.getElementById("seq");
+const panel = document.getElementById("panel");
+const NS = "http://www.w3.org/2000/svg";
+let tab = "normal", cur = 0, showAll = false;
+
+function el(name, attrs, parent, text) {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function memoAt(scene, upto) {
+  const memo = { ...scene.memo0 };
+  const changed = new Set();
+  scene.steps.forEach((s, i) => {
+    if (i <= upto && s.memo) {
+      Object.assign(memo, s.memo);
+      if (i === upto) Object.keys(s.memo).forEach((k) => changed.add(k));
+    }
+  });
+  return { memo, changed };
+}
+
+function draw() {
+  const scene = SCENES[tab];
+  const n = scene.lanes.length;
+  const gap = n === 3 ? 270 : 215, left = 120, top = 70, rowH = 46;
+  const W = left * 2 + gap * (n - 1);
+  const H = top + rowH * scene.steps.length + 120;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = "";
+  const defs = el("defs", {}, svg);
+  for (const k of ["front", "back", "human"]) {
+    const m = el("marker", { id: "m-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill: var(--${k})` }, m);
+  }
+  const x = {};
+  scene.lanes.forEach((id, i) => {
+    x[id] = left + gap * i;
+    el("line", { x1: x[id], y1: 54, x2: x[id], y2: H - 86, class: "lane-line" }, svg);
+    const g = el("g", { class: "lane-head" }, svg);
+    el("rect", { x: x[id] - 100, y: 4, width: 200, height: 50, rx: 10 }, g);
+    el("text", { x: x[id], y: 26, "text-anchor": "middle", class: "who" }, g, P[id].who);
+    el("text", { x: x[id], y: 45, "text-anchor": "middle", class: "term" }, g, P[id].term);
+  });
+
+  scene.steps.forEach((s, i) => {
+    const y = top + rowH * i + 26;
+    const state = showAll || i === cur ? (i === cur ? "now" : "past") : i < cur ? "past" : "future";
+    const kinds = s.kind.split(" ").map((k) => "k-" + k).join(" ");
+    const g = el("g", { class: `step ${state} ${kinds}` }, svg);
+    g.addEventListener("click", () => { cur = i; render(); });
+    el("rect", { x: 4, y: y - 26, width: W - 8, height: rowH, rx: 6, class: "hit" }, g);
+    if (s.at) {
+      const cx = x[s.at];
+      const half = Math.max(105, s.label.length * 6.8 + 14); // 文字数に合わせて箱を広げる
+      el("rect", { x: cx - half, y: y - 17, width: half * 2, height: 30, rx: 6, class: "selfbox" }, g);
+      el("text", { x: cx, y: y + 3, "text-anchor": "middle", class: "label" }, g, s.label);
+      el("text", { x: cx - half - 7, y: y + 3, "text-anchor": "end", class: "num" }, g, s.num);
+    } else {
+      const x1 = x[s.from], x2 = x[s.to];
+      const dir = x2 > x1 ? 1 : -1;
+      el("line", { x1: x1 + dir * 4, y1: y + 6, x2: x2 - dir * 6, y2: y + 6, class: "arrow", "marker-end": `url(#m-${s.kind})` }, g);
+      const mid = (x1 + x2) / 2;
+      el("text", { x: mid, y: y - 2, "text-anchor": "middle", class: "label" }, g, s.label);
+      if (s.num) el("text", { x: Math.min(x1, x2) - 10, y: y + 10, "text-anchor": "end", class: "num" }, g, s.num);
+    }
+  });
+
+  // 持ち物・控え（いまの歩のあと）
+  const { memo, changed } = memoAt(scene, cur);
+  const gy = H - 78;
+  scene.lanes.forEach((id) => {
+    if (!memo[id]) return;
+    const g = el("g", { class: "memo" }, svg);
+    el("rect", { x: x[id] - 105, y: gy, width: 210, height: 70, rx: 8, class: changed.has(id) ? "changed" : "" }, g);
+    el("text", { x: x[id], y: gy + 18, "text-anchor": "middle", class: "t" }, g, `${P[id].who}の持ち物・控え`);
+    wrap(memo[id]).forEach((line, j) =>
+      el("text", { x: x[id], y: gy + 35 + j * 15, "text-anchor": "middle", class: "v" }, g, line));
+  });
+}
+
+// 「／」と「（」の前で行を分ける（単語の途中で切らない）
+function wrap(text) {
+  return text.split("／").flatMap((part) => part.trim().replace(/（/g, "\n（").split("\n")).filter(Boolean).slice(0, 3);
+}
+
+const KIND = {
+  front: ["ブラウザが通る道", "var(--front)"], back: ["裏口（サーバーどうし）", "var(--back)"],
+  human: ["人から人", "var(--human)"], self: ["その場でやること", "var(--self)"],
+};
+
+function render() {
+  const scene = SCENES[tab];
+  const s = scene.steps[cur];
+  draw();
+  document.getElementById("question").innerHTML = scene.question;
+  document.getElementById("counter").textContent = `${cur + 1} / ${scene.steps.length}`;
+  document.getElementById("prev").disabled = cur === 0;
+  document.getElementById("next").disabled = cur === scene.steps.length - 1;
+  document.getElementById("all").setAttribute("aria-pressed", String(showAll));
+  const k = KIND[s.kind.split(" ")[0]];
+  const stop = s.kind.includes("stop");
+  panel.innerHTML = `
+    <span class="kind" style="background:${stop ? "var(--bad)" : k[1]}">${k[0]}</span>
+    <h3>${/^[穴(]/.test(s.num) ? s.num + " " : ""}${s.title}</h3>
+    <p>${s.what}</p>
+    <dl>
+      ${s.term ? `<dt>専門用語</dt><dd>${s.term}</dd>` : ""}
+      ${s.where ? `<dt>どこで見える</dt><dd>${s.where}</dd>` : ""}
+      ${s.code ? `<dt>担当するコード</dt><dd>${s.code}</dd>` : ""}
+    </dl>
+    ${cur === scene.steps.length - 1 ? `<div class="card" style="margin-top:10px">${scene.end}</div>` : ""}`;
+}
+
+// ---- callback の分かれ道（フローチャート） ---------------------------------
+function drawFlow() {
+  const fc = document.getElementById("fc");
+  fc.innerHTML = "";
+  const box = (x, y, w, h, cls, lines, small) => {
+    el("rect", { x, y, width: w, height: h, rx: cls.includes("q") ? 14 : 8, class: "box " + cls }, fc);
+    lines.forEach((t, i) => el("text", { x: x + w / 2, y: y + 22 + i * 18, "text-anchor": "middle" }, fc, t));
+    if (small) el("text", { x: x + w / 2, y: y + h - 8, "text-anchor": "middle", class: "small" }, fc, small);
+  };
+  const line = (x1, y1, x2, y2) => el("line", { x1, y1, x2, y2, "marker-end": "url(#fa)" }, fc);
+  const defs = el("defs", {}, fc);
+  const m = el("marker", { id: "fa", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", style: "fill: var(--sub)" }, m);
+
+  box(150, 10, 300, 46, "", ["GET /callback?code=…&state=…"], "");
+  line(300, 56, 300, 90);
+  box(130, 90, 340, 74, "q new", ["① state が、このブラウザの", "控えと同じか？（控えは消す）"], "第3回 穴②");
+  line(470, 127, 560, 127); el("text", { x: 490, y: 120, class: "no" }, fc, "いいえ");
+  box(560, 100, 190, 54, "ng", ["?oauth=state_mismatch"], "code は使わない");
+  line(300, 164, 300, 200); el("text", { x: 308, y: 186, class: "yes" }, fc, "はい");
+  box(130, 200, 340, 74, "q", ["② code を身分証に", "引き換えられたか？（/token）"], "第2回 穴①");
+  line(470, 237, 560, 237); el("text", { x: 490, y: 230, class: "no" }, fc, "いいえ");
+  box(560, 210, 190, 54, "ng", ["?oauth=failed"], "Code not valid など");
+  line(300, 274, 300, 310); el("text", { x: 308, y: 296, class: "yes" }, fc, "はい");
+  box(130, 310, 340, 74, "q", ["③ 身分証は有効か？", "（/token/introspect の active）"], "第2回 穴②");
+  line(470, 347, 560, 347); el("text", { x: 490, y: 340, class: "no" }, fc, "いいえ");
+  box(560, 320, 190, 54, "ng", ["?oauth=failed"], "");
+  line(300, 384, 300, 420); el("text", { x: 308, y: 406, class: "yes" }, fc, "はい");
+  box(130, 420, 340, 60, "", ["auth.login(request, user)", ""], "セッションでログイン（第2回 穴②）");
+  line(300, 480, 300, 516);
+  box(130, 516, 340, 54, "ok", ["?oauth=loggedin"], "「kc-hanako でログイン中」");
+  el("text", { x: 20, y: 610, class: "small" }, fc, "※ 第5回（OpenID Connect）・第6回で、③ の前に「ID トークンの署名・期限・あて先を確かめる」が加わる");
+}
+
+// ---- ボタン ------------------------------------------------------------------
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === t)));
+  document.getElementById("seq-view").classList.toggle("hidden", t === "flow");
+  document.getElementById("flow-view").classList.toggle("hidden", t !== "flow");
+  if (t === "flow") { drawFlow(); return; }
+  cur = 0;
+  render();
+}
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+document.getElementById("first").onclick = () => { cur = 0; render(); };
+document.getElementById("prev").onclick = () => { if (cur > 0) { cur--; render(); } };
+document.getElementById("next").onclick = () => { if (cur < SCENES[tab].steps.length - 1) { cur++; render(); } };
+document.getElementById("all").onclick = () => { showAll = !showAll; render(); };
+document.addEventListener("keydown", (e) => {
+  if (tab === "flow") return;
+  if (e.key === "ArrowRight") document.getElementById("next").click();
+  if (e.key === "ArrowLeft") document.getElementById("prev").click();
+});
+setTab(location.hash.slice(1) in SCENES || location.hash === "#flow" ? location.hash.slice(1) : "normal");
+</script>
+</body>
+</html>

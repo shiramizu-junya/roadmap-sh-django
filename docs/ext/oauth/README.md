@@ -42,3 +42,4 @@ roadmap.sh/backend の **OAuth**（紫: おすすめ）と **OpenID**（灰色: 
 
 - [第1回: 「Keycloak でログイン」を押すと、引換券（code）を持って戻ってくる](01-keycloak-login.md)
 - [第2回: Keycloak から戻ると、「kc-hanako でログイン中」と出る](02-token-exchange.md)
+- [第3回: 他人のログインの続き（code）を押し付けられても、ログインしない](03-state.md)（流れの図: [03-state-flow.html](03-state-flow.html)。ブラウザで開き、ボタンで1歩ずつ進める）
