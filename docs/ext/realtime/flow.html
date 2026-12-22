@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>リアルタイム通信を図で見る（realtime 単元）</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1f2328; --sub: #59636e; --line: #d0d7de;
+    --front: #2f6fdd; --back: #c26a00; --human: #8250df; --self: #1a7f37; --push: #0a8f86;
+    --bad: #d1242f; --bad-bg: #ffe0e0; --good-bg: #dcfce7; --hi-bg: #fff3c4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --card: #1f2328; --ink: #e6edf3; --sub: #9198a1; --line: #3d444d;
+      --front: #4c8dff; --back: #e3953a; --human: #b38cff; --self: #3fb950; --push: #2cc4b8;
+      --bad: #f85149; --bad-bg: #3d1518; --good-bg: #12301d; --hi-bg: #3b3113;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.7; }
+  header, main { max-width: 1240px; margin: 0 auto; padding: 12px 20px; }
+  h1 { font-size: 1.35rem; margin: 8px 0 2px; }
+  .sub { color: var(--sub); font-size: .9rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+  button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button[aria-pressed="true"] { outline: 2px solid var(--front); border-color: var(--front); }
+  .tab-goal[aria-pressed="true"] { outline-color: var(--push); border-color: var(--push); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .question { margin: 6px 0 10px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--ink); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+  .lane-head rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .lane-head .who { font-weight: 700; font-size: 15px; }
+  .lane-head .term { font-size: 12px; fill: var(--sub); }
+  .lane-line { stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 4; }
+  .step { cursor: pointer; transition: opacity .2s; }
+  .step.future { opacity: .07; }
+  .step.past { opacity: .45; }
+  .step.now { opacity: 1; }
+  .step .hit { fill: transparent; }
+  .step.now .hit { fill: var(--hi-bg); }
+  .arrow { fill: none; stroke-width: 2.2; }
+  .k-front .arrow { stroke: var(--front); }
+  .k-back .arrow { stroke: var(--back); stroke-width: 4; }
+  .k-human .arrow { stroke: var(--human); stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 3; }
+  .k-push .arrow { stroke: var(--push); stroke-width: 4; }
+  .step.now .arrow { stroke-width: 3.5; }
+  .step.now.k-back .arrow, .step.now.k-push .arrow { stroke-width: 5.5; }
+  .label { font-size: 13px; }
+  .num { font-size: 12px; font-weight: 700; }
+  .k-front .num { fill: var(--front); }
+  .k-back .num { fill: var(--back); }
+  .k-human .num { fill: var(--human); }
+  .k-push .num { fill: var(--push); }
+  .k-self .num { fill: var(--self); }
+  .selfbox { fill: var(--card); stroke: var(--self); stroke-width: 2; }
+  .k-stop .selfbox { fill: var(--bad-bg); stroke: var(--bad); }
+  .k-ok .selfbox { fill: var(--good-bg); }
+  .k-stop .num { fill: var(--bad); }
+  .openline { stroke: var(--push); stroke-width: 10; opacity: .18; }
+  .memo rect { fill: var(--card); stroke: var(--line); }
+  .memo .t { font-size: 11.5px; fill: var(--sub); }
+  .memo .v { font-size: 12.5px; }
+  .memo rect.changed { fill: var(--hi-bg); }
+  .memo rect.wrong { fill: var(--bad-bg); stroke: var(--bad); }
+  aside { position: sticky; top: 10px; }
+  aside h3 { margin: 0 0 4px; font-size: 1.02rem; }
+  aside .kind { display: inline-block; font-size: .78rem; padding: 0 8px; border-radius: 10px; color: #fff; margin-bottom: 4px; }
+  aside dl { margin: 6px 0 0; }
+  aside dt { font-weight: 600; font-size: .82rem; color: var(--sub); margin-top: 8px; }
+  aside dd { margin: 2px 0 0; font-size: .93rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--sub); }
+  .legend span::before { content: ""; display: inline-block; width: 30px; height: 0; vertical-align: middle; margin-right: 6px; }
+  .lg-front::before { border-top: 2.5px solid var(--front); }
+  .lg-back::before { border-top: 5px solid var(--back); }
+  .lg-human::before { border-top: 3px dotted var(--human); }
+  .lg-push::before { border-top: 5px solid var(--push); }
+  .lg-self::before { border: 2px solid var(--self); height: 12px !important; width: 18px !important; border-radius: 3px; }
+  code { font-family: ui-monospace, monospace; font-size: .88em; background: color-mix(in srgb, var(--line) 35%, transparent); padding: 0 4px; border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; background: var(--card); font-size: .88rem; }
+  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, var(--line) 30%, transparent); }
+  .hidden { display: none; }
+  kbd { font-family: ui-monospace, monospace; font-size: .8em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+  /* 時間の流れの図 */
+  .tl .rowname { font-weight: 700; font-size: 14px; }
+  .tl .rowsub { font-size: 11.5px; fill: var(--sub); }
+  .tl .axis { stroke: var(--line); stroke-width: 1.5; }
+  .tl .tick { font-size: 11px; fill: var(--sub); }
+  .tl .event { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 5 4; }
+  .tl .eventlabel { fill: var(--bad); font-size: 12px; font-weight: 700; }
+  .tl .req { fill: var(--front); }
+  .tl .reqline { stroke: var(--front); stroke-width: 2; }
+  .tl .open { fill: var(--push); opacity: .28; }
+  .tl .down { stroke: var(--push); stroke-width: 3; }
+  .tl .up { stroke: var(--human); stroke-width: 3; }
+  .tl .know { fill: var(--self); font-size: 18px; font-weight: 700; }
+  .tl .late { fill: var(--bad); font-size: 12px; }
+  .tl .cursor { stroke: var(--ink); stroke-width: 1.5; }
+  .tl .item { transition: opacity .15s; }
+  .tl .item.later { opacity: .08; }
+  input[type=range] { width: 260px; }
+  .layout-stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+  .layout-stack > :first-child { grid-column: 1 / -1; }
+  @media (max-width: 980px) { .layout-stack { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>リアルタイム通信を図で見る（realtime 単元）</h1>
+  <div class="sub">上のボタンで場面を選び、「次へ ▶」（または <kbd>→</kbd> キー）で1歩ずつ進めます。矢印をクリックすると、その歩に飛べます。右の欄に、その歩の説明が出ます。下の箱は、その歩のあとの「画面・台帳」の中身です（変わった所が光り、食い違うと赤くなります）。</div>
+  <div class="bar" id="tabs">
+    <button data-tab="now">① 今の注文履歴（第1回）</button>
+    <button data-tab="timeline">② 3つのやり方：時間の流れ（第1回）</button>
+    <button data-tab="goal" class="tab-goal">③ 完成したときの姿（第4回の予告）</button>
+  </div>
+  <div class="legend" id="legend">
+    <span class="lg-front">ブラウザ ⇄ Django（Network タブに出る）</span>
+    <span class="lg-back">Django ⇄ 台帳（runserver のログに SQL が出る）</span>
+    <span class="lg-human">お店の人の操作（管理画面・ターミナル）</span>
+    <span class="lg-push">つないだままの道で、サーバーから届く</span>
+    <span class="lg-self">その場でやること</span>
+  </div>
+</header>
+
+<main>
+  <div id="seq-view">
+    <div class="card question" id="question"></div>
+    <div class="bar">
+      <button id="first">⏮ 最初から</button>
+      <button id="prev">◀ 前へ</button>
+      <button id="next">次へ ▶</button>
+      <button id="all" aria-pressed="false">全部を表示</button>
+      <span class="sub" id="counter"></span>
+    </div>
+    <div class="layout">
+      <div class="card"><svg id="seq" role="img" aria-label="シーケンス図"></svg></div>
+      <aside class="card" id="panel"></aside>
+    </div>
+  </div>
+
+  <div id="tl-view" class="hidden">
+    <div class="card question">
+      <b>❓ この場面の問い</b>: 12秒の時点で、お店が注文3を「発送済み」にしました。お客さんの画面が「発送済み」になるのは、やり方ごとに何秒の時点でしょう？ そして、30秒のあいだに通信は何回起きるでしょう？<br>
+      見る所: 青い点（1回聞いて1回答える通信）の数と、緑の太い帯（つないだままの道）。✔ がお客さんの画面が変わった時点です。先に予想してから「▶ 再生」を押してください。
+    </div>
+    <div class="bar">
+      <button id="play">▶ 再生</button>
+      <input type="range" id="clock" min="0" max="30" step="0.1" value="0" aria-label="時刻">
+      <span class="sub" id="clocktext">0.0 秒</span>
+      <button id="tl-all">最後まで表示</button>
+    </div>
+    <div class="layout-stack">
+      <div class="card"><svg id="tl" class="tl" viewBox="0 0 900 420" role="img" aria-label="3つのやり方の時間の流れ"></svg></div>
+      <div class="card">
+        <h3>くらべる（30秒のあいだ）</h3>
+        <table>
+          <tr><th>やり方</th><th>画面が変わるまで</th><th>通信の数</th><th>サーバーから話しかけられるか</th></tr>
+          <tr><td>今（再読み込み）</td><td>人が押すまで（この図では13秒）</td><td>2回</td><td>できない</td></tr>
+          <tr><td>Polling（第2回）</td><td>次に聞くまで（最大5秒）</td><td>7回（変化があったのは1回だけ）</td><td>できない（聞きに行く回数を増やすだけ）</td></tr>
+          <tr><td>SSE（第3・4回）</td><td>すぐ</td><td>つなぐ1回</td><td>できる（サーバー → ブラウザの片道）</td></tr>
+          <tr><td>WebSockets（第5回）</td><td>すぐ</td><td>つなぐ1回</td><td>できる（両方向）</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3>ポイント</h3>
+        <p>HTTP は「ブラウザが聞いたら、サーバーが答える」で1往復が終わります。サーバーは、聞かれていないときに話しかけられません。Polling は「何度も聞く」ことで、SSE と WebSockets は「<b>答えを返し終えずに、道をつないだままにする</b>」ことで、この壁をこえます。</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ---- 登場人物 ---------------------------------------------------------------
+const P = {
+  you:  { who: "お客さん", term: "ブラウザ（/orders を開いている）" },
+  dj:   { who: "Django", term: "runserver（localhost:8000）" },
+  db:   { who: "台帳", term: "MySQL（shop_order）" },
+  shop: { who: "お店の人", term: "管理画面・ターミナル" },
+};
+
+// kind: front = ブラウザ ⇄ Django / back = Django ⇄ 台帳 / human = お店の人の操作
+//       push = つないだままの道で届く / self = その場でやること（stop = 止まる・届かない）
+// memo: その歩のあとの中身。前の歩から引き継ぎ、変わった所が光る。wrong に入れた人の箱は赤くなる
+const SCENES = {
+  now: {
+    lanes: ["you", "dj", "db", "shop"],
+    question: "<b>❓ この場面の問い</b>: お客さんが注文履歴を開いたあとに、お店が注文を「発送済み」にしたら、お客さんの画面はどうなるか。<br>見る所: 下の「お客さんの画面」と「台帳」の箱。いつ食い違い、いつ揃うか。",
+    memo0: { you: "画面: 読み込み中…", dj: "覚えていること: なし", db: "注文3: 確定", shop: "" },
+    steps: [
+      { from: "you", to: "dj", kind: "front", num: "(1)", label: "GET /api/orders（身分証つき）",
+        title: "注文履歴を聞く", what: "お客さんが <code>/orders</code> の画面を開くと、React の <code>OrderList</code> が1回だけ Django に「わたしの注文を見せて」と聞きます。ヘッダに身分証（JWT）が付いています。",
+        term: "リクエスト（request）— ブラウザからサーバーへの「聞く」", where: "Network タブ（Fetch/XHR）の <code>orders</code> の行", code: "<code>frontend/src/pages/OrderList.tsx</code> の <code>useEffect</code>" },
+      { from: "dj", to: "db", kind: "back", num: "", label: "SELECT … FROM shop_order",
+        title: "台帳を読む", what: "Django は、その人の注文を台帳（MySQL）から読みます。",
+        term: "クエリ（query）", where: "runserver のターミナルに SQL が出る", code: "<code>shop/api.py</code> の <code>list_orders</code>" },
+      { from: "db", to: "dj", kind: "back", num: "", label: "注文3: placed",
+        title: "台帳が答える", what: "台帳には「注文3: placed（確定）」と書いてあります。", where: "見えない（Django の中）" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "200 [{id: 3, status: \"placed\"}]",
+        memo: { you: "画面: 注文3（確定）" },
+        title: "答えを返す", what: "Django は JSON を返します。React はそれを受け取って、画面に「注文 3（確定）」と出します。",
+        term: "レスポンス（response）— サーバーからの「答える」", where: "Network タブの <code>orders</code> の行の Response", code: "<code>setOrders(data)</code>" },
+      { at: "dj", kind: "self", num: "", label: "答えたら、このやり取りはおしまい",
+        title: "1往復で終わる", what: "答えを返したら、このリクエストはおしまいです。Django は「だれが注文履歴を開いているか」を覚えていません。次に聞かれるまで、お客さんのことを知りません。",
+        term: "HTTP のリクエスト・レスポンス（request–response）。1回聞いたら1回答える", where: "Network タブの <code>orders</code> の行の Timing（数十ミリ秒で終わっている）", code: "なし" },
+      { from: "shop", to: "dj", kind: "human", num: "(2)", label: "注文3を「発送済み」に",
+        title: "お店が状態を進める", what: "お店の人が、管理画面（またはこの回で作るコマンド）で、注文3を「発送済み」にします。これは、お客さんのブラウザとは<b>別のやり取り</b>です。",
+        where: "管理画面の保存ボタン／ターミナル", code: "<code>Order.change_status</code>（第1回 ④ の <code>advance_order</code> から呼ぶ）" },
+      { from: "dj", to: "db", kind: "back", num: "", label: "UPDATE … status='shipped'",
+        memo: { db: "注文3: 発送済み", you: "画面: 注文3（確定）← 古いまま" }, wrong: ["you"],
+        title: "台帳が変わる", what: "台帳の注文3は「発送済み」になりました。でも、お客さんの画面は「確定」のままです。<b>画面と台帳が食い違っています</b>（下の赤い箱）。",
+        where: "runserver のターミナルに UPDATE の SQL が出る", code: "<code>self.save(update_fields=[\"status\"])</code>" },
+      { at: "dj", kind: "self stop", num: "✕", label: "お客さんに知らせる道がない",
+        title: "Django は話しかけられない", what: "Django は「変わったよ」と言いたくても、言えません。お客さんからのリクエストは (1) でもう終わっていて、<b>答えを返す相手がいない</b>からです。HTTP では、サーバーのほうから話しかける決まりがありません。",
+        term: "HTTP はクライアントが始める（client-initiated）", where: "Network タブに、新しい行が出ない", code: "なし" },
+      { from: "you", to: "dj", kind: "front", num: "(3)", label: "再読み込み → GET /api/orders",
+        title: "人が再読み込みする", what: "お客さんが自分で再読み込み（⌘R）すると、もう一度 (1) と同じリクエストが出ます。",
+        where: "Network タブに <code>orders</code> の行がもう1つ増える", code: "<code>useEffect</code> がもう一度動く" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "200 [{id: 3, status: \"shipped\"}]",
+        memo: { you: "画面: 注文3（発送済み）" },
+        title: "やっと揃う", what: "今度は「発送済み」が返り、画面と台帳が揃いました。<b>お客さんが聞きに来るまで、変化は届かない</b>、というのが今のやり方です。" },
+    ],
+    end: "<b>🤔 考えてみる</b>: 人が再読み込みしなくても画面が変わるようにするには、(A) ブラウザが自動で何度も聞く、(B) 答えを返し終えずに道をつないだままにしておく、のどちらがよさそう？ → 「② 3つのやり方」へ。",
+  },
+
+  goal: {
+    lanes: ["you", "dj", "db", "shop"],
+    question: "<b>❓ この場面の問い</b>（予告。第4回で作る形）: お客さんの画面を、再読み込みなしで「発送済み」にするには、① の流れのどこを変えればよいか。<br>見る所: 緑の帯（つないだままの道）と、(2) のあと Django が<b>自分から</b>送る緑の矢印。",
+    memo0: { you: "画面: 注文3（確定）", dj: "つながっている人: なし", db: "注文3: 確定", shop: "" },
+    steps: [
+      { from: "you", to: "dj", kind: "front", num: "(1)", label: "GET /api/orders/stream",
+        memo: { dj: "つながっている人: お客さん" },
+        title: "知らせを待つ道を開く", what: "画面を開いたとき、ブラウザは「変わったら知らせて」という特別なリクエストを出します。Django はすぐには答えを返し終えず、<b>道をつないだまま</b>にします。",
+        term: "Server Sent Events（SSE）— サーバーから送られてくる出来事。ブラウザ側は <code>EventSource</code>", where: "Network タブの行が「(pending)」のまま終わらない", code: "第3回で書く" },
+      { at: "dj", kind: "self ok", num: "", label: "答えを返し終えずに、待つ",
+        title: "つないだまま待つ", what: "① では、答えたらおしまいでした。ここでは、Django は答えの<b>最初の部分だけ</b>返して、続きをいつでも送れるように待っています。",
+        term: "ストリーミング（streaming）・長く続く接続（long-lived connection）", where: "Network タブの EventStream" },
+      { from: "shop", to: "dj", kind: "human", num: "(2)", label: "注文3を「発送済み」に",
+        title: "お店が状態を進める", what: "① と同じく、お店の人が注文3を進めます。", code: "<code>advance_order</code>（第1回 ④）" },
+      { from: "dj", to: "db", kind: "back", num: "", label: "UPDATE … status='shipped'",
+        memo: { db: "注文3: 発送済み", you: "画面: 注文3（確定）" }, wrong: ["you"],
+        title: "台帳が変わる", what: "ここまでは ① と同じです。画面と台帳は、まだ食い違っています。" },
+      { at: "dj", kind: "self ok", num: "", label: "放送係に「注文3が変わった」と伝える",
+        title: "放送係に伝える", what: "状態を変えた Django は、「注文3が変わった」と放送係に伝えます。放送係は、お客さんの道をつないでいる Django に知らせます。",
+        term: "チャンネルレイヤー（channel layer）— Django の中の放送係", code: "第4回で書く（<code>group_send</code>）" },
+      { from: "dj", to: "you", kind: "push", num: "", label: "data: {id: 3, status: \"shipped\"}",
+        memo: { you: "画面: 注文3（発送済み）" },
+        title: "Django から送る", what: "つないだままの道を通って、Django から「注文3が発送済みになった」が届きます。ブラウザは聞き直していません。<b>サーバーのほうから話しかけた</b>のです。",
+        where: "Network タブの EventStream に1行増える", code: "第4回で書く" },
+    ],
+    end: "<b>🤔 考えてみる</b>: 道をつないだままにすると、Django はお客さんの人数ぶんの道を持ち続けます。人が増えたら何が困りそう？ → 第6回で、わざと困らせて確かめます。",
+  },
+};
+
+// ---- シーケンス図を描く ----------------------------------------------------
+const svg = document.getElementById("seq");
+const panel = document.getElementById("panel");
+const NS = "http://www.w3.org/2000/svg";
+let tab = "now", cur = 0, showAll = false;
+
+function el(name, attrs, parent, text) {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function memoAt(scene, upto) {
+  const memo = { ...scene.memo0 };
+  const changed = new Set();
+  let wrong = [];
+  scene.steps.forEach((s, i) => {
+    if (i > upto) return;
+    if (s.memo) {
+      Object.assign(memo, s.memo);
+      if (i === upto) Object.keys(s.memo).forEach((k) => changed.add(k));
+      wrong = s.wrong || [];
+    }
+  });
+  return { memo, changed, wrong: new Set(wrong) };
+}
+
+function draw() {
+  const scene = SCENES[tab];
+  const n = scene.lanes.length;
+  const gap = n === 3 ? 270 : 230, left = 130, top = 70, rowH = 46;
+  const W = left * 2 + gap * (n - 1);
+  const H = top + rowH * scene.steps.length + 120;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = "";
+  const defs = el("defs", {}, svg);
+  for (const k of ["front", "back", "human", "push"]) {
+    const m = el("marker", { id: "m-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill: var(--${k})` }, m);
+  }
+  const x = {};
+  scene.lanes.forEach((id, i) => {
+    x[id] = left + gap * i;
+    el("line", { x1: x[id], y1: 54, x2: x[id], y2: H - 86, class: "lane-line" }, svg);
+    const g = el("g", { class: "lane-head" }, svg);
+    el("rect", { x: x[id] - 108, y: 4, width: 216, height: 50, rx: 10 }, g);
+    el("text", { x: x[id], y: 26, "text-anchor": "middle", class: "who" }, g, P[id].who);
+    el("text", { x: x[id], y: 45, "text-anchor": "middle", class: "term" }, g, P[id].term);
+  });
+
+  // つないだままの道（goal の場面だけ）: (1) から最後まで、お客さんと Django の間に帯を引く
+  if (tab === "goal") {
+    const y1 = top + 26 + 6, y2 = top + rowH * (scene.steps.length - 1) + 32;
+    if (showAll || cur >= 0) el("rect", { x: x.you, y: y1, width: x.dj - x.you, height: y2 - y1, class: "openline", style: "stroke:none; fill: var(--push)" }, svg);
+  }
+
+  scene.steps.forEach((s, i) => {
+    const y = top + rowH * i + 26;
+    const state = showAll || i === cur ? (i === cur ? "now" : "past") : i < cur ? "past" : "future";
+    const kinds = s.kind.split(" ").map((k) => "k-" + k).join(" ");
+    const g = el("g", { class: `step ${state} ${kinds}` }, svg);
+    g.addEventListener("click", () => { cur = i; render(); });
+    el("rect", { x: 4, y: y - 26, width: W - 8, height: rowH, rx: 6, class: "hit" }, g);
+    if (s.at) {
+      const cx = x[s.at];
+      const half = Math.max(105, s.label.length * 6.8 + 14); // 文字数に合わせて箱を広げる
+      el("rect", { x: cx - half, y: y - 17, width: half * 2, height: 30, rx: 6, class: "selfbox" }, g);
+      el("text", { x: cx, y: y + 3, "text-anchor": "middle", class: "label" }, g, s.label);
+      if (s.num) el("text", { x: cx - half - 7, y: y + 3, "text-anchor": "end", class: "num" }, g, s.num);
+    } else {
+      const x1 = x[s.from], x2 = x[s.to];
+      const dir = x2 > x1 ? 1 : -1;
+      el("line", { x1: x1 + dir * 4, y1: y + 6, x2: x2 - dir * 6, y2: y + 6, class: "arrow", "marker-end": `url(#m-${s.kind.split(" ")[0]})` }, g);
+      const mid = (x1 + x2) / 2;
+      el("text", { x: mid, y: y - 2, "text-anchor": "middle", class: "label" }, g, s.label);
+      if (s.num) el("text", { x: Math.min(x1, x2) - 10, y: y + 10, "text-anchor": "end", class: "num" }, g, s.num);
+    }
+  });
+
+  // 画面・台帳の中身（いまの歩のあと）
+  const { memo, changed, wrong } = memoAt(scene, cur);
+  const gy = H - 78;
+  scene.lanes.forEach((id) => {
+    if (!memo[id]) return;
+    const g = el("g", { class: "memo" }, svg);
+    const cls = wrong.has(id) ? "wrong" : changed.has(id) ? "changed" : "";
+    el("rect", { x: x[id] - 110, y: gy, width: 220, height: 70, rx: 8, class: cls }, g);
+    el("text", { x: x[id], y: gy + 18, "text-anchor": "middle", class: "t" }, g, `${P[id].who}の中身`);
+    wrap(memo[id]).forEach((line, j) =>
+      el("text", { x: x[id], y: gy + 35 + j * 15, "text-anchor": "middle", class: "v" }, g, line));
+  });
+}
+
+// 「／」と「←」の前で行を分ける（単語の途中で切らない）
+function wrap(text) {
+  return text.split("／").flatMap((part) => part.trim().replace(/←/g, "\n←").split("\n")).map((t) => t.trim()).filter(Boolean).slice(0, 3);
+}
+
+const KIND = {
+  front: ["ブラウザ ⇄ Django", "var(--front)"], back: ["Django ⇄ 台帳", "var(--back)"],
+  human: ["お店の人の操作", "var(--human)"], push: ["つないだままの道で届く", "var(--push)"],
+  self: ["その場でやること", "var(--self)"],
+};
+
+function render() {
+  const scene = SCENES[tab];
+  const s = scene.steps[cur];
+  draw();
+  document.getElementById("question").innerHTML = scene.question;
+  document.getElementById("counter").textContent = `${cur + 1} / ${scene.steps.length}`;
+  document.getElementById("prev").disabled = cur === 0;
+  document.getElementById("next").disabled = cur === scene.steps.length - 1;
+  document.getElementById("all").setAttribute("aria-pressed", String(showAll));
+  const k = KIND[s.kind.split(" ")[0]];
+  const stop = s.kind.includes("stop");
+  panel.innerHTML = `
+    <span class="kind" style="background:${stop ? "var(--bad)" : k[1]}">${stop ? "届かない" : k[0]}</span>
+    <h3>${s.title}</h3>
+    <p>${s.what}</p>
+    <dl>
+      ${s.term ? `<dt>専門用語</dt><dd>${s.term}</dd>` : ""}
+      ${s.where ? `<dt>どこで見える</dt><dd>${s.where}</dd>` : ""}
+      ${s.code ? `<dt>担当するコード</dt><dd>${s.code}</dd>` : ""}
+    </dl>
+    ${cur === scene.steps.length - 1 ? `<div class="card" style="margin-top:10px">${scene.end}</div>` : ""}`;
+}
+
+// ---- 3つのやり方：時間の流れ ---------------------------------------------
+// 0〜30秒。12秒でお店が「発送済み」にする。item の t より時計が前なら薄くする
+const EVENT_T = 12;
+const ROWS = [
+  { name: "今（再読み込み）", sub: "人が押したときだけ聞く",
+    reqs: [0.5, 25], know: 25, late: "13秒おくれ（人が押すまで）" },
+  { name: "Polling", sub: "5秒ごとに自分から聞く（第2回）",
+    reqs: [0, 5, 10, 15, 20, 25, 30], know: 15, late: "3秒おくれ・7回のうち6回は空振り" },
+  { name: "SSE", sub: "サーバーから届く（第3・4回）",
+    open: true, downs: [EVENT_T], know: EVENT_T, late: "すぐ届く・つなぐのは1回" },
+  { name: "WebSockets", sub: "両方向に送れる（第5回）",
+    open: true, downs: [EVENT_T], ups: [20], know: EVENT_T, late: "すぐ届く・ブラウザからも送れる" },
+];
+const tl = document.getElementById("tl");
+const X0 = 250, X1 = 880, tx = (t) => X0 + ((X1 - X0) * t) / 30;
+let clock = 0, playing = null;
+
+function drawTimeline() {
+  tl.innerHTML = "";
+  const items = [];
+  const item = (t, node) => { node.classList.add("item"); node.dataset.t = t; items.push(node); return node; };
+  // 目盛り
+  el("line", { x1: X0, y1: 380, x2: X1, y2: 380, class: "axis" }, tl);
+  for (let t = 0; t <= 30; t += 5) {
+    el("line", { x1: tx(t), y1: 376, x2: tx(t), y2: 384, class: "axis" }, tl);
+    el("text", { x: tx(t), y: 400, "text-anchor": "middle", class: "tick" }, tl, `${t}秒`);
+  }
+  // 12秒の出来事
+  el("line", { x1: tx(EVENT_T), y1: 22, x2: tx(EVENT_T), y2: 376, class: "event" }, tl);
+  el("text", { x: tx(EVENT_T) + 6, y: 18, class: "eventlabel" }, tl, "12秒: お店が注文3を「発送済み」に");
+  ROWS.forEach((r, i) => {
+    const y = 70 + i * 82;
+    el("text", { x: 10, y: y - 4, class: "rowname" }, tl, r.name);
+    el("text", { x: 10, y: y + 14, class: "rowsub" }, tl, r.sub);
+    el("line", { x1: X0, y1: y + 18, x2: X1, y2: y + 18, class: "axis", style: "stroke-dasharray: 3 4" }, tl);
+    if (r.open) {
+      item(0, el("rect", { x: tx(0), y: y - 4, width: tx(30) - tx(0), height: 18, rx: 9, class: "open" }, tl));
+      item(0, el("text", { x: tx(0.3), y: y + 9, class: "rowsub" }, tl, "つないだまま（答えを返し終えない）"));
+    }
+    (r.reqs || []).forEach((t) => {
+      const g = item(t, el("g", {}, tl));
+      el("line", { x1: tx(t), y1: y - 10, x2: tx(t), y2: y + 14, class: "reqline" }, g);
+      el("circle", { cx: tx(t), cy: y - 10, r: 5, class: "req" }, g);
+    });
+    (r.downs || []).forEach((t) => {
+      const g = item(t, el("g", {}, tl));
+      el("line", { x1: tx(t) + 3, y1: y - 22, x2: tx(t) + 3, y2: y + 12, class: "down" }, g);
+      el("text", { x: tx(t) + 8, y: y - 12, class: "rowsub" }, g, "↓ サーバーから");
+    });
+    (r.ups || []).forEach((t) => {
+      const g = item(t, el("g", {}, tl));
+      el("line", { x1: tx(t), y1: y + 12, x2: tx(t), y2: y - 22, class: "up" }, g);
+      el("text", { x: tx(t) + 6, y: y - 12, class: "rowsub" }, g, "↑ ブラウザから（問い合わせ）");
+    });
+    const k = item(r.know, el("g", {}, tl));
+    el("text", { x: tx(r.know) - 7, y: y + 40, class: "know" }, k, "✔");
+    const right = r.know > 20; // 右端からはみ出さないよう、遅い ✔ は説明を左に置く
+    el("text", { x: tx(r.know) + (right ? -12 : 12), y: y + 38, class: "late", "text-anchor": right ? "end" : "start" }, k, r.late);
+  });
+  el("line", { id: "cursor", x1: tx(0), y1: 22, x2: tx(0), y2: 380, class: "cursor" }, tl);
+  tl._items = items;
+  setClock(clock);
+}
+
+function setClock(t) {
+  clock = Math.max(0, Math.min(30, t));
+  document.getElementById("clock").value = clock;
+  document.getElementById("clocktext").textContent = `${clock.toFixed(1)} 秒`;
+  const c = tl.querySelector("#cursor");
+  if (c) { c.setAttribute("x1", tx(clock)); c.setAttribute("x2", tx(clock)); }
+  (tl._items || []).forEach((n) => n.classList.toggle("later", Number(n.dataset.t) > clock));
+}
+
+function play() {
+  if (playing) { cancelAnimationFrame(playing); playing = null; document.getElementById("play").textContent = "▶ 再生"; return; }
+  if (clock >= 30) setClock(0);
+  document.getElementById("play").textContent = "⏸ 止める";
+  let last = performance.now();
+  const tick = (now) => {
+    setClock(clock + ((now - last) / 1000) * 3); // 1秒で3秒ぶん進む
+    last = now;
+    if (clock >= 30) { playing = null; document.getElementById("play").textContent = "▶ もう一度"; return; }
+    playing = requestAnimationFrame(tick);
+  };
+  playing = requestAnimationFrame(tick);
+}
+
+// ---- ボタン ------------------------------------------------------------------
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === t)));
+  document.getElementById("seq-view").classList.toggle("hidden", t === "timeline");
+  document.getElementById("tl-view").classList.toggle("hidden", t !== "timeline");
+  if (t === "timeline") { drawTimeline(); return; }
+  cur = 0;
+  render();
+}
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+document.getElementById("first").onclick = () => { cur = 0; render(); };
+document.getElementById("prev").onclick = () => { if (cur > 0) { cur--; render(); } };
+document.getElementById("next").onclick = () => { if (cur < SCENES[tab].steps.length - 1) { cur++; render(); } };
+document.getElementById("all").onclick = () => { showAll = !showAll; render(); };
+document.getElementById("play").onclick = play;
+document.getElementById("tl-all").onclick = () => setClock(30);
+document.getElementById("clock").oninput = (e) => setClock(Number(e.target.value));
+document.addEventListener("keydown", (e) => {
+  if (tab === "timeline") return;
+  if (e.key === "ArrowRight") document.getElementById("next").click();
+  if (e.key === "ArrowLeft") document.getElementById("prev").click();
+});
+const start = location.hash.slice(1);
+setTab(start in SCENES || start === "timeline" ? start : "now");
+</script>
+</body>
+</html>
