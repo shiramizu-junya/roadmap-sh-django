@@ -21,6 +21,17 @@
             "credentials": [
                 { "type": "password", "value": "kcpass123", "temporary": false }
             ]
+        },
+        {
+            "username": "kc-taro",
+            "enabled": true,
+            "email": "taro@example.com",
+            "emailVerified": true,
+            "firstName": "Taro",
+            "lastName": "Attacker",
+            "credentials": [
+                { "type": "password", "value": "kcpass456", "temporary": false }
+            ]
         }
     ]
 }

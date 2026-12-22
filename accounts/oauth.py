@@ -9,6 +9,7 @@
 import json
 import logging
 import os
+import secrets
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -45,10 +46,14 @@ REDIRECT_URI = "http://localhost:5173/api/auth/oauth/callback"
 @router.get("/login")
 def oauth_login(request: HttpRequest) -> HttpResponseRedirect:
     """ブラウザを、Keycloak のログイン画面へ送る（認可リクエスト）。"""
+    # 行きの番号（state）。推測できない乱数を作り、このブラウザのセッションに控えておく
+    state = secrets.token_urlsafe(16)
+    request.session["oauth_state"] = state
     params: dict[str, str] = {
         "response_type": "code",  # 「終わったら、引換券（code）をください」
         "client_id": CLIENT_ID,  # 頼んでいるのは、どのアプリか
         "redirect_uri": REDIRECT_URI,  # 終わったら、ブラウザをどこへ戻すか
+        "state": state,  # 「戻すとき、この番号もそのまま付けて返して」
     }
     return HttpResponseRedirect(f"{KEYCLOAK_URL}/auth?{urlencode(params)}")
 
@@ -79,8 +84,13 @@ def user_from_keycloak(username: str) -> User:
 
 
 @router.get("/callback")
-def oauth_callback(request: HttpRequest, code: str) -> HttpResponseRedirect:
+def oauth_callback(request: HttpRequest, code: str, state: str = "") -> HttpResponseRedirect:
     """Keycloak から戻ってきたブラウザを受け取り、code を身分証に引き換えて、ログインさせる。"""
+    # (4') 帰りの番号が、このブラウザの行きの番号と同じか。違えば、ほかの人が始めたログイン
+    expected = request.session.pop("oauth_state", None)  # 控えは1回使ったら消す
+    if state != expected:
+        return HttpResponseRedirect("/login?oauth=state_mismatch")
+
     try:
         # (5) 引換券（code）を、身分証（アクセストークン）に引き換える
         token = post_form(

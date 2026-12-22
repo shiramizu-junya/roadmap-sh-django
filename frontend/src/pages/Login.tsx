@@ -18,7 +18,6 @@ function Login() {
         fetch("/api/auth/oauth/me")
             .then((res) => res.json())
             .then((me: { username: string }) => setOauthUser(me.username));
-        void setOauthUser; // 仮の行。穴③を書いたら消す（書く前に「使っていない」と怒られないため）
     }, [searchParams]);
 
     function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -35,6 +34,12 @@ function Login() {
             {oauthUser && <p>{oauthUser} でログイン中（Keycloak）</p>}
             {searchParams.get("oauth") === "failed" && (
                 <p>Keycloak でのログインに失敗しました</p>
+            )}
+            {/* 行きと帰りの番号（state）が合わない = このブラウザが始めたログインではない */}
+            {searchParams.get("oauth") === "state_mismatch" && (
+                <p>
+                    このブラウザで始めたログインではないため、ログインしませんでした
+                </p>
             )}
             <form onSubmit={handleSubmit}>
                 <p>
