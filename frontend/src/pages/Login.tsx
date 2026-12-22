@@ -15,7 +15,9 @@ function Login() {
     useEffect(() => {
         if (searchParams.get("oauth") !== "loggedin") return;
         // API_URL（127.0.0.1:8000）ではなく、同じ住所（/api）に聞く。ログインの Cookie は、この住所にだけ付く
-        // ✍️ oauth 第2回 穴③: ここに、Django に「いまだれ？」と聞いて、名前を setOauthUser に入れる処理を書く（3行）
+        fetch("/api/auth/oauth/me")
+            .then((res) => res.json())
+            .then((me: { username: string }) => setOauthUser(me.username));
         void setOauthUser; // 仮の行。穴③を書いたら消す（書く前に「使っていない」と怒られないため）
     }, [searchParams]);
 

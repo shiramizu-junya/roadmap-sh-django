@@ -108,8 +108,6 @@ def oauth_callback(request: HttpRequest, code: str) -> HttpResponseRedirect:
         return HttpResponseRedirect("/login?oauth=failed")
 
     # (7) 有効な身分証なら、その人として、Django のセッションでログインする
-    # ✍️ oauth 第2回 穴②: ここを書く（4行。身分証が有効なら、その人で Django にログインさせる）
-    # 次の1行は仮の行。穴②を書いたら消す（書く前に「info と auth を使っていない」と怒られないため）
     if not info["active"]:
         return HttpResponseRedirect("/login?oauth=failed")
     user = user_from_keycloak(info["username"])
