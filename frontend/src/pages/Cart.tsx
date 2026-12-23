@@ -1,5 +1,11 @@
+import { ShoppingCart } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { ErrorAlert, Loading, PageHeader } from "@/components/PageState";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { yen } from "@/lib/format";
 import { getJsonWithAuth, postJsonWithAuth } from "../api/client";
 import type { components } from "../api/schema";
 
@@ -29,31 +35,76 @@ function Cart() {
             });
     }
 
-    if (loadError) return <p>読み込めませんでした: {loadError}</p>;
-    if (cart === null) return <p>読み込み中…</p>;
+    if (loadError)
+        return (
+            <ErrorAlert title="読み込めませんでした" message={loadError}>
+                <Link to="/login" className="underline">
+                    ログインする
+                </Link>
+            </ErrorAlert>
+        );
+    if (cart === null) return <Loading rows={1} />;
 
     return (
-        <main>
-            <h1>カート</h1>
-            {orderError && <p>注文できませんでした: {orderError}</p>}
-            {cart.items.length === 0 ? (
-                <p>カートは空です</p>
-            ) : (
-                <>
-                    <ul>
-                        {cart.items.map((item) => (
-                            <li key={item.product_id}>
-                                {item.name} — {item.price} 円 × {item.quantity}
-                            </li>
-                        ))}
-                    </ul>
-                    <p>合計 {cart.total} 円</p>
-                    <button disabled={sending} onClick={handleOrder}>
-                        {sending ? "注文しています…" : "注文を確定する"}
-                    </button>
-                </>
+        <div className="mx-auto max-w-2xl">
+            <PageHeader title="カート" />
+            {orderError && (
+                <ErrorAlert title="注文できませんでした" message={orderError} />
             )}
-        </main>
+            {cart.items.length === 0 ? (
+                <Card>
+                    <CardContent className="flex flex-col items-center gap-3 py-10 text-muted-foreground">
+                        <ShoppingCart className="size-10" />
+                        <p>カートは空です</p>
+                        <Button asChild variant="outline">
+                            <Link to="/products">商品を見る</Link>
+                        </Button>
+                    </CardContent>
+                </Card>
+            ) : (
+                <Card>
+                    <CardContent>
+                        <ul className="divide-y">
+                            {cart.items.map((item) => (
+                                <li
+                                    key={item.product_id}
+                                    className="flex items-center justify-between py-3"
+                                >
+                                    <div>
+                                        <p className="font-medium">
+                                            {item.name}
+                                        </p>
+                                        <p className="text-sm text-muted-foreground">
+                                            {yen(item.price)} × {item.quantity}
+                                        </p>
+                                    </div>
+                                    <span>
+                                        {yen(
+                                            Number(item.price) * item.quantity,
+                                        )}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                        <Separator className="my-2" />
+                        <div className="flex items-center justify-between pt-2 text-lg font-semibold">
+                            <span>合計</span>
+                            <span>{yen(cart.total)}</span>
+                        </div>
+                    </CardContent>
+                    <CardFooter>
+                        <Button
+                            className="w-full"
+                            size="lg"
+                            disabled={sending}
+                            onClick={handleOrder}
+                        >
+                            {sending ? "注文しています…" : "注文を確定する"}
+                        </Button>
+                    </CardFooter>
+                </Card>
+            )}
+        </div>
     );
 }
 
