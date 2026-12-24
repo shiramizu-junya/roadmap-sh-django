@@ -331,8 +331,16 @@ uv run python manage.py advance_order N completed   # N は「確定」の注文
 ### 見る順番
 
 1. **一番下の1行**を見る: 何というエラーで、何と言っているか
+    2. shop.models.Order.DoesNotExist: Order matching query does not exist.
+    3. ValueError: 「完了」から「完了」には進めません
 2. 下から上へ、**自分のファイル**（`advance_order.py`）の行を探す: 何行目で起きたか
+    3. File "/Users/shiramizujunya/workspace/github.com/shiramizu-junya/roadmap-sh-django/shop/management/commands/advance_order.py", line 18, in handle
+        order.change_status(status)  # 進んでよいかは、モデルが決める
+        ~~~~~~~~~~~~~~~~~~~^^^^^^^^
+    File "/Users/shiramizujunya/workspace/github.com/shiramizu-junya/roadmap-sh-django/shop/management/commands/advance_order.py", line 16, in handle
+      order = Order.objects.get(id=order_id)
 3. その行で呼んでいるもの（Django の中か、`shop/models.py` か）
+    4. はい
 
 📝 2つのエラーそれぞれについて、「エラーの名前・言っていること・自分のファイルの何行目か」を書いてください。
 
