@@ -117,6 +117,9 @@
     <button data-tab="now">① 今の注文履歴（第1回）</button>
     <button data-tab="timeline">② 3つのやり方：時間の流れ（第1回）</button>
     <button data-tab="goal" class="tab-goal">③ 完成したときの姿（第4回の予告）</button>
+    <button data-tab="poll">④ Polling（第2回）</button>
+    <button data-tab="leak">⑤ 後片付けを忘れると（第2回）</button>
+    <button data-tab="count">⑥ 通信の数を数える（第2回）</button>
   </div>
   <div class="legend" id="legend">
     <span class="lg-front">ブラウザ ⇄ Django（Network タブに出る）</span>
@@ -169,6 +172,23 @@
       <div class="card">
         <h3>ポイント</h3>
         <p>HTTP は「ブラウザが聞いたら、サーバーが答える」で1往復が終わります。サーバーは、聞かれていないときに話しかけられません。Polling は「何度も聞く」ことで、SSE と WebSockets は「<b>答えを返し終えずに、道をつないだままにする</b>」ことで、この壁をこえます。</p>
+      </div>
+    </div>
+  </div>
+  <div id="ct-view" class="hidden">
+    <div class="card question">
+      <b>❓ この場面の問い</b>: Polling の間かくを短くすると、画面は早く変わります。では、そのかわりに何が増えるでしょう？ 人数を 1人 → 1万人 にすると、Django に届く <code>orders</code> は<b>1秒あたり何本</b>になるでしょう？<br>
+      見る所: 下の棒（1秒あたりの本数）と、右の表の「空振り」。先に予想してから、ボタンを押してください。
+    </div>
+    <div class="bar" id="ct-interval"><b>間かく</b>:</div>
+    <div class="bar" id="ct-people"><b>開いている人</b>:</div>
+    <div class="layout-stack">
+      <div class="card"><svg id="ct" class="tl" viewBox="0 0 900 300" role="img" aria-label="間かくごとの、1秒あたりの通信の数"></svg></div>
+      <div class="card" id="ct-table"></div>
+      <div class="card">
+        <h3>ポイント</h3>
+        <p>Polling は「早く知りたい」と「通信を減らしたい」の<b>綱引き</b>です。間かくを半分にすると、遅れは半分になりますが、通信は2倍になります。しかも、ほとんどの答えは前と同じ（<b>空振り</b>）です。</p>
+        <p>SSE や WebSockets は、変わったときにだけ届くので、空振りがありません。そのかわり、開いている人の数だけ、<b>道をつないだまま</b>持ち続けます（第3回から）。</p>
       </div>
     </div>
   </div>
@@ -225,6 +245,77 @@ const SCENES = {
         title: "やっと揃う", what: "今度は「発送済み」が返り、画面と台帳が揃いました。<b>お客さんが聞きに来るまで、変化は届かない</b>、というのが今のやり方です。" },
     ],
     end: "<b>🤔 考えてみる</b>: 人が再読み込みしなくても画面が変わるようにするには、(A) ブラウザが自動で何度も聞く、(B) 答えを返し終えずに道をつないだままにしておく、のどちらがよさそう？ → 「② 3つのやり方」へ。",
+  },
+
+  poll: {
+    lanes: ["you", "dj", "db", "shop"],
+    question: "<b>❓ この場面の問い</b>: ブラウザが5秒ごとに自分から聞き直すと、お店が状態を進めてから、お客さんの画面が変わるまでに何が起きるか。<br>見る所: 青い矢印の数（Network タブの <code>orders</code> の行）と、下の「お客さんの中身」の箱が赤い間（画面が古いままの時間）。",
+    memo0: { you: "画面: 読み込み中…／タイマー: なし", dj: "覚えていること: なし", db: "注文3: 確定", shop: "" },
+    steps: [
+      { from: "you", to: "dj", kind: "front", num: "0秒", label: "GET /api/orders",
+        title: "開いたらすぐ1回聞く", what: "第1回と同じく、画面を開いたらまず1回聞きます。ここまでは今までと同じです。",
+        where: "Network タブの <code>orders</code> の行（開発中は StrictMode で2本）", code: "<code>OrderList.tsx</code> の <code>useEffect</code> の中の <code>load()</code>" },
+      { from: "dj", to: "db", kind: "back", num: "", label: "SELECT … FROM shop_order",
+        title: "台帳を読む", what: "Django は、聞かれるたびに台帳を読みます。", where: "runserver のターミナルに SQL", code: "<code>shop/api.py</code> の <code>list_orders</code>" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "200 [{id: 3, status: \"placed\"}]",
+        memo: { you: "画面: 注文3（確定）／タイマー: 動いている" },
+        title: "答えて、おしまい", what: "答えを返したら、このやり取りはおしまいです。<b>HTTP の決まりは、第1回から何も変わっていません。</b>",
+        where: "Timing は数十ミリ秒" },
+      { at: "you", kind: "self", num: "", label: "タイマー: 5秒たったら、また聞く",
+        title: "ブラウザが自分で時計を持つ", what: "変わったのはここです。ブラウザが「5秒ごとに <code>load()</code> を呼ぶ」タイマーを持ちます。Django は何も知りません。<b>聞きに行くのは、いつもブラウザ</b>です。",
+        term: "タイマー（<code>setInterval</code>）— 決まった間かくで、同じ関数を何度も呼ぶ", where: "見えない（ブラウザの中）", code: "<code>setInterval(load, 5000)</code>" },
+      { from: "you", to: "dj", kind: "front", num: "5秒", label: "GET /api/orders（2回目）",
+        title: "5秒たったので、また聞く", what: "人が何もしなくても、ブラウザが自分で聞き直します。", where: "Network タブに <code>orders</code> の行が1本増える" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "200 … \"placed\"（前と同じ）",
+        title: "空振り", what: "台帳は変わっていないので、前と<b>まったく同じ答え</b>が返ります。この通信は、結果として、むだでした。",
+        term: "空振り（変化がなかったのに聞いた通信）", where: "Response の中身が、1本目と同じ" },
+      { from: "shop", to: "dj", kind: "human", num: "7秒", label: "advance_order 3 shipped",
+        title: "お店が状態を進める", what: "お店の人が、ターミナルから注文3を「発送済み」にします（第1回 ④ のコマンド）。", where: "そのターミナル", code: "<code>advance_order</code>" },
+      { from: "dj", to: "db", kind: "back", num: "", label: "UPDATE … status='shipped'",
+        memo: { db: "注文3: 発送済み", you: "画面: 注文3（確定）← 古いまま／タイマー: 動いている" }, wrong: ["you"],
+        title: "台帳が変わる", what: "台帳は変わりました。でも、お客さんの画面は、<b>次に聞くまで</b>古いままです（赤い箱）。",
+        where: "コマンドを打ったターミナルに UPDATE の SQL" },
+      { at: "you", kind: "self", num: "", label: "まだ待っている（次に聞くのは10秒）",
+        title: "古いままの時間", what: "お客さんの画面は、次のタイマーが鳴るまで古いままです。今回は3秒。運が悪いと<b>最大で5秒</b>（間かくと同じ長さ）古いままになります。", where: "画面の札が「確定」のまま" },
+      { from: "you", to: "dj", kind: "front", num: "10秒", label: "GET /api/orders（3回目）",
+        title: "また聞く", what: "タイマーが鳴って、3回目を聞きます。", where: "Network タブに1本増える" },
+      { from: "dj", to: "you", kind: "front", num: "", label: "200 … \"shipped\"",
+        memo: { you: "画面: 注文3（発送済み）／タイマー: 動いている" },
+        title: "やっと揃う", what: "今度の答えは「発送済み」です。人が再読み込みしなくても、画面が変わりました。", code: "<code>setOrders(data)</code>" },
+      { at: "you", kind: "self", num: "", label: "画面を開いている間、5秒ごとに続く",
+        title: "ずっと聞き続ける", what: "状態が変わっても変わらなくても、5秒ごとに聞き続けます。では、<b>このページから離れたら</b>、タイマーはどうなるべきでしょう？ → ⑤ へ。" },
+    ],
+    end: "<b>🤔 考えてみる</b>: Django は、相変わらず「話しかけて」はいません。それでも画面が変わったのは、なぜでしょう？ 間かくを1秒にしたら、何が良くなって、何が悪くなるでしょう？ → ⑥ で数えます。",
+  },
+
+  leak: {
+    lanes: ["you", "dj"],
+    question: "<b>❓ この場面の問い</b>: <code>setInterval</code> だけ書いて、止める処理を書かなかったら、何が起きるか。<br>見る所: 下の「お客さんの中身」の、動いているタイマーの数。",
+    memo0: { you: "ページ: /orders／タイマー: なし", dj: "" },
+    steps: [
+      { at: "you", kind: "self", num: "(1)", label: "useEffect 1回目 → タイマーA を作る",
+        memo: { you: "ページ: /orders／タイマー: A" },
+        title: "1回目", what: "画面を開くと <code>useEffect</code> が動き、タイマーA ができます。", code: "<code>setInterval(load, 5000)</code>" },
+      { at: "you", kind: "self stop", num: "", label: "後片付け: 何もしない（止める処理が無い）",
+        title: "開発中だけの「試しの後片付け」", what: "開発中は、React の StrictMode が「1回消して、もう1回作る」を試します。後片付けの処理が無いので、<b>タイマーA は止まりません</b>。",
+        term: "後片付け（cleanup）— <code>useEffect</code> から返す関数。React は、画面が消えるときにそれを呼ぶ", where: "見えない", code: "<code>frontend/src/main.tsx</code> の <code>StrictMode</code>" },
+      { at: "you", kind: "self", num: "(2)", label: "useEffect 2回目 → タイマーB を作る",
+        memo: { you: "ページ: /orders／タイマー: A と B" }, wrong: ["you"],
+        title: "2つになった", what: "2回目でタイマーB ができました。A も B も動いています。", where: "下の赤い箱" },
+      { from: "you", to: "dj", kind: "front", num: "5秒", label: "GET /api/orders（タイマーA）",
+        title: "A が聞く", what: "5秒たつと、A が聞きます。", where: "Network タブ" },
+      { from: "you", to: "dj", kind: "front", num: "", label: "GET /api/orders（タイマーB）",
+        title: "B も聞く", what: "ほぼ同時に、B も聞きます。<b>5秒ごとに2本</b>。数は2倍、答えは同じです。", where: "Network タブで、同じ時刻に2本並ぶ" },
+      { at: "you", kind: "self", num: "(3)", label: "/products に移る（注文履歴の画面が消える）",
+        memo: { you: "ページ: /products／タイマー: A と B" }, wrong: ["you"],
+        title: "別のページへ", what: "上のメニューで「商品」へ移ります。注文履歴の画面は消えました。でも、タイマーは止める人がいないので、<b>まだ動いています</b>。" },
+      { from: "you", to: "dj", kind: "front", num: "10秒", label: "GET /api/orders ×2（だれも見ていない）",
+        title: "見ていない画面のために聞く", what: "もう表示していないのに、聞き続けます。戻ってくると、また2つ増えて4つに。開くたびに増えていきます。", where: "<code>/products</code> にいるのに、Network タブに <code>orders</code> が出る" },
+      { at: "you", kind: "self ok", num: "(4)", label: "後片付けで止めれば、消えるときに止まる",
+        memo: { you: "ページ: /products／タイマー: なし" },
+        title: "後片付けがあれば", what: "<code>useEffect</code> から「タイマーを止める関数」を返しておけば、React は画面が消えるときにそれを呼びます。StrictMode の試しの後片付けでも呼ぶので、タイマーはいつも1つだけになります。", term: "cleanup function", code: "⑤ で自分で書く" },
+    ],
+    end: "<b>🤔 考えてみる</b>: StrictMode が「1回消して、もう1回作る」を試すのは、なぜでしょう？ 本番では試しをしません。それでも、別のページへ移ったときの (3) は本番でも起きます。",
   },
 
   goal: {
@@ -288,7 +379,7 @@ function memoAt(scene, upto) {
 function draw() {
   const scene = SCENES[tab];
   const n = scene.lanes.length;
-  const gap = n === 3 ? 270 : 230, left = 130, top = 70, rowH = 46;
+  const gap = n === 2 ? 400 : n === 3 ? 270 : 230, left = n === 2 ? 250 : 130, top = 70, rowH = 46;
   const W = left * 2 + gap * (n - 1);
   const H = top + rowH * scene.steps.length + 120;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -472,13 +563,58 @@ function play() {
   playing = requestAnimationFrame(tick);
 }
 
+// ---- 通信の数を数える ------------------------------------------------------
+const INTERVALS = [1, 2, 5, 10, 30];
+const PEOPLE = [1, 100, 1000, 10000];
+let ctI = 5, ctP = 100;
+const fmt = (v) => v >= 100 ? Math.round(v).toLocaleString("ja-JP") : (Math.round(v * 10) / 10).toLocaleString("ja-JP");
+
+function drawCount() {
+  const ct = document.getElementById("ct");
+  ct.innerHTML = "";
+  const max = ctP / 1; // 1秒間かくのときが一番多い
+  const X0c = 150, X1c = 860;
+  el("text", { x: 10, y: 22, class: "rowsub" }, ct, `${ctP.toLocaleString("ja-JP")}人が開いているとき、Django に届く orders（1秒あたり）`);
+  INTERVALS.forEach((iv, i) => {
+    const y = 50 + i * 48;
+    const v = ctP / iv;
+    const w = Math.max(2, ((X1c - X0c - 120) * v) / max);
+    const on = iv === ctI;
+    el("text", { x: 10, y: y + 18, class: "rowname", style: on ? "" : "fill: var(--sub)" }, ct, `${iv}秒ごと`);
+    el("rect", { x: X0c, y, width: w, height: 26, rx: 5, style: `fill: var(--front); opacity: ${on ? 1 : 0.3}` }, ct);
+    el("text", { x: X0c + w + 8, y: y + 18, class: on ? "rowname" : "rowsub" }, ct, `${fmt(v)} 本／秒`);
+  });
+  const perMin = 60 / ctI, inTen = 600 / ctI;
+  document.getElementById("ct-table").innerHTML = `
+    <h3>${ctI}秒ごと・${ctP.toLocaleString("ja-JP")}人のとき</h3>
+    <table>
+      <tr><th>1人が1分に聞く数</th><td>${fmt(perMin)} 本</td></tr>
+      <tr><th>全員で1分</th><td>${fmt(perMin * ctP)} 本</td></tr>
+      <tr><th>全員で1秒</th><td><b>${fmt(ctP / ctI)} 本</b>（そのたびに台帳を SELECT）</td></tr>
+      <tr><th>画面が古いままの時間</th><td>最大 ${ctI} 秒（平均 ${fmt(ctI / 2)} 秒）</td></tr>
+      <tr><th>空振り（10分に1回だけ状態が変わるとき）</th><td>1人 ${fmt(inTen)} 本のうち ${fmt(inTen - 1)} 本（${fmt(((inTen - 1) / inTen) * 100)}%）</td></tr>
+    </table>`;
+  document.querySelectorAll("#ct-interval button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === ctI)));
+  document.querySelectorAll("#ct-people button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === ctP)));
+}
+INTERVALS.forEach((iv) => {
+  const b = document.createElement("button"); b.dataset.v = iv; b.textContent = `${iv}秒`;
+  b.onclick = () => { ctI = iv; drawCount(); }; document.getElementById("ct-interval").appendChild(b);
+});
+PEOPLE.forEach((p) => {
+  const b = document.createElement("button"); b.dataset.v = p; b.textContent = `${p.toLocaleString("ja-JP")}人`;
+  b.onclick = () => { ctP = p; drawCount(); }; document.getElementById("ct-people").appendChild(b);
+});
+
 // ---- ボタン ------------------------------------------------------------------
 function setTab(t) {
   tab = t;
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === t)));
-  document.getElementById("seq-view").classList.toggle("hidden", t === "timeline");
+  document.getElementById("seq-view").classList.toggle("hidden", t === "timeline" || t === "count");
   document.getElementById("tl-view").classList.toggle("hidden", t !== "timeline");
+  document.getElementById("ct-view").classList.toggle("hidden", t !== "count");
   if (t === "timeline") { drawTimeline(); return; }
+  if (t === "count") { drawCount(); return; }
   cur = 0;
   render();
 }
@@ -491,12 +627,12 @@ document.getElementById("play").onclick = play;
 document.getElementById("tl-all").onclick = () => setClock(30);
 document.getElementById("clock").oninput = (e) => setClock(Number(e.target.value));
 document.addEventListener("keydown", (e) => {
-  if (tab === "timeline") return;
+  if (tab === "timeline" || tab === "count") return;
   if (e.key === "ArrowRight") document.getElementById("next").click();
   if (e.key === "ArrowLeft") document.getElementById("prev").click();
 });
 const start = location.hash.slice(1);
-setTab(start in SCENES || start === "timeline" ? start : "now");
+setTab(start in SCENES || start === "timeline" || start === "count" ? start : "now");
 </script>
 </body>
 </html>
