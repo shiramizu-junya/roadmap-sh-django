@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandParser
 
-from shop.models import Order  # noqa: F401  ④で使う。④を書いたら、この noqa の印を消す
+from shop.models import Order
 
 
 # お店の人の代わりに、ターミナルから注文の状態を進める
@@ -9,9 +9,11 @@ class Command(BaseCommand):
     help = "注文の状態を進める（確定 → 発送済み → 完了）"
 
     def add_arguments(self, parser: CommandParser) -> None:
-        # ✍️ realtime 第1回 ④-1: 受け取るもの（どの注文か・どの状態にするか）を決める（2行）
-        pass
+        parser.add_argument("orader_id", type=int)
+        parser.add_argument("status", choices=Order.Status.values)
 
     def handle(self, *args: object, order_id: int, status: str, **options: object) -> None:
-        # ✍️ realtime 第1回 ④-2: 注文を探して状態を進め、「注文 3: 確定 → 発送済み」と出す（4行ほど）
-        pass
+        order = Order.objects.get(id=order_id)
+        before = order.get_status_display()
+        order.change_status(status)  # 進んでよいかは、モデルが決める
+        self.stdout.write(f"注文 {order_id}: {before} → {order.get_status_display()}")

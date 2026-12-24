@@ -114,8 +114,11 @@ npm run dev
 次の3つを書いてください（チャットに送るか、手元のメモに）。
 
 1. 手順 4 で、画面は変わったか。Network タブの行は増えたか
+    2. 増えてない。画面も変わってない。
 2. `orders` の通信1本は、何ミリ秒で終わっていたか
+    3. 40ms
 3. 手順 3 の `UPDATE` の SQL は、だれの操作で出たか（お客さんのブラウザ？ 管理画面？）
+    4. 管理画面
 
 <details><summary>答え（書いてから開く）</summary>
 
@@ -158,8 +161,11 @@ npm run dev
 次の3つに、**自分の言葉で**答えて、チャットに送ってください。短くてかまいません。図の言葉を使っても、使わなくてもよいです。
 
 1. 管理画面で保存したのに、お客さんの画面が変わらなかったのはなぜ？
+    2. ブラウザからサーバーへのリクエストが起きていないから
 2. Django は、`/orders` を開いているお客さんがいることを知っている？ 知らない？ それはなぜ？
+    3. 知らない。サーバーはきたものを捌いて終わりだから
 3. 再読み込みしなくても画面が変わるようにするには、ブラウザか Django の、どちらが何をすればよさそう？（当てずっぽうでよい）
+    4. ブラウザが定期的にサーバーに問い合わせる　または　サーバーからブラウザに変わったことを通知する
 
 送ってくれたら、足りないところを1つずつ問い返します。答えをまとめて渡すことはしません。
 
@@ -195,10 +201,17 @@ npm run dev
 第6回で、同じ問いにもう一度答えます。今の答えと比べるので、**今は外れていてかまいません**。1つ1行でよいです。
 
 1. リアルタイムの通信とは何か
+    2. ブラウザからサーバーに一方通行で聞くだけではなく、サーバーからブラウザに変化があれば返したり、双方向で通信を保持しておく
 2. なぜ必要か（HTTP の「聞かれたら答える」だけでは何が困るか）
+    3. DBが変わってもリアルタイムでブラウザが変化しないから
 3. どんな仕組みか（Polling・SSE・WebSockets は、それぞれ何をつないだままにするか）
+    4. Polling：ブラウザがサーバーに定期的に問い合わせる
+    5. SSE：サーバーがブラウザに変化を通知する
+    6. WebSockets：ブラウザとサーバーの通信を保持して、変化をお互いに通知し合う
 4. 何が良いか（ふつうの API と比べて）
+    5. リアルタイムに最新データを画面に表示できる
 5. 何が悪いか（道をつないだままにすると、何が難しくなるか）
+    6. 重い？
 
 ---
 
@@ -225,6 +238,27 @@ uv run python manage.py advance_order 3 shipped
 - 受け取るもの: **どの注文か**（数字）と、**どの状態にするか**（`placed` / `shipped` / `completed` のどれか）→ `add_arguments` に2行
 - やること: 注文を探す → 状態を進める（**進んでよいかはモデルに任せる**）→ 「注文 3: 確定 → 発送済み」と出す → `handle` に4行ほど
 - 失敗したとき（無い注文・飛ばしすぎ）は、**今は考えなくてよい**です。⑤ でやります
+
+<details><summary>答え（書いてから開く）</summary>
+
+`import` の行は `from shop.models import Order`（`# noqa: F401` を消す）。
+
+```python
+    def add_arguments(self, parser: CommandParser) -> None:
+        parser.add_argument("order_id", type=int)  # どの注文か（数字）
+        parser.add_argument("status", choices=Order.Status.values)  # 3つのどれか
+
+    def handle(self, *args: object, order_id: int, status: str, **options: object) -> None:
+        order = Order.objects.get(id=order_id)
+        before = order.get_status_display()
+        order.change_status(status)  # 進んでよいかは、モデルが決める
+        self.stdout.write(f"注文 {order_id}: {before} → {order.get_status_display()}")
+```
+
+- `before` は、**進める前に**取っておく。`change_status` のあとでは、もう新しい状態になっている
+- `get_status_display()` は、`"placed"` ではなく `「確定」` のような表示名を返す（`choices` を持つ欄に Django が自動で付ける）
+
+</details>
 
 ### 🔎 どこを見れば分かるか（答えではなく、見る場所）
 
@@ -318,6 +352,36 @@ CommandError: 注文 999999 はありません
 CommandError: 「確定」から「完了」には進めません
 ```
 
+<details><summary>答え（直してから開く）</summary>
+
+`import` の行に `CommandError` を足す。
+
+```python
+from django.core.management.base import BaseCommand, CommandError, CommandParser
+```
+
+`handle` を、失敗しそうな3行だけ `try` で包む。
+
+```python
+    def handle(self, *args: object, order_id: int, status: str, **options: object) -> None:
+        try:
+            order = Order.objects.get(id=order_id)
+            before = order.get_status_display()
+            order.change_status(status)  # 進んでよいかは、モデルが決める
+        except Order.DoesNotExist as e:
+            raise CommandError(f"注文 {order_id} はありません") from e
+        except ValueError as e:
+            raise CommandError(str(e)) from e
+        self.stdout.write(f"注文 {order_id}: {before} → {order.get_status_display()}")
+```
+
+- `ValueError` のメッセージは `change_status` がもう作ってくれているので、`str(e)` でそのまま使う
+- `from e` は「この失敗が元で起きた」という印。`--traceback` を付けたとき、元のエラーまでたどれる
+
+全体は `git diff realtime-01-sample -- shop/management/` で、差が出なければ見本と同じです。
+
+</details>
+
 ### 🔎 どこを見れば分かるか
 
 | 分からないこと | 見る場所 |
@@ -358,6 +422,18 @@ uv run pytest tests/test_realtime.py
 **できたかの判定**: 本物の注文で打って、2行目に、その注文をした人のユーザー名が出る。`uv run pytest tests/test_realtime.py` が `3 passed` のまま。
 
 **見る場所**: `shop/models.py` の `Order` が、だれの注文かを何で持っているか。
+
+<details><summary>答え（書いてから開く）</summary>
+
+`handle` の最後（`self.stdout.write(...)` の下）に1行足す。
+
+```python
+        self.stdout.write(f"持ち主: {order.user.username}")
+```
+
+`Order` は `user = models.ForeignKey(...)` で持ち主を持っています。`order.user` でユーザーがたどれ、その `username` を出します。このとき、runserver ではなくこのターミナルに、ユーザーを読む `SELECT` が1本増えます。
+
+</details>
 
 ---
 
