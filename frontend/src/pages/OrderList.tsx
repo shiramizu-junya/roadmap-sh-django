@@ -35,24 +35,16 @@ const STATUS_COLOR: Record<Status, string> = {
         "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
 };
 
-// 何ミリ秒ごとに聞き直すか（Polling の間かく）
-const POLL_MS = 5000;
-
 function OrderList() {
     const navigate = useNavigate();
     const [orders, setOrders] = useState<Order[] | null>(null);
     const [error, setError] = useState("");
 
     useEffect(() => {
-        // 注文履歴を聞いて、画面に入れる
-        function load() {
-            getJsonWithAuth<Order[]>("/orders")
-                .then((data) => setOrders(data))
-                .catch((e: unknown) => setError(String(e)));
-        }
-        load(); // 開いたらすぐ1回
-        const timer = setInterval(load, POLL_MS); // そのあと5秒ごと
-        return () => clearInterval(timer); // 画面が消えるとき（別のページへ移るとき）に止める
+        // ✍️ realtime 第2回 ④: 開いたらすぐ1回聞き、そのあと5秒ごとに聞き直す（5行ほど）
+        getJsonWithAuth<Order[]>("/orders")
+            .then((data) => setOrders(data))
+            .catch((e: unknown) => setError(String(e)));
     }, []);
 
     function handleLogout() {
