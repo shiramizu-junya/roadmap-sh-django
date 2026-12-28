@@ -39,12 +39,21 @@ function OrderList() {
     const navigate = useNavigate();
     const [orders, setOrders] = useState<Order[] | null>(null);
     const [error, setError] = useState("");
+    const [checkedAt, setCheckedAt] = useState("");
 
     useEffect(() => {
-        // ✍️ realtime 第2回 ④: 開いたらすぐ1回聞き、そのあと5秒ごとに聞き直す（5行ほど）
-        getJsonWithAuth<Order[]>("/orders")
-            .then((data) => setOrders(data))
-            .catch((e: unknown) => setError(String(e)));
+        // 注文履歴を聞いて、画面に入れる
+        function load() {
+            getJsonWithAuth<Order[]>("/orders")
+                .then((data) => {
+                    setOrders(data);
+                    setCheckedAt(new Date().toLocaleTimeString("ja-JP"));
+                })
+                .catch((e: unknown) => setError(String(e)));
+        }
+        load(); // 開いたらすぐ1回
+        const timer = setInterval(load, 5000); // そのあと5秒ごと
+        return () => clearInterval(timer); // 画面が消えるとき（別のページへ移るとき）に止める
     }, []);
 
     function handleLogout() {
@@ -67,7 +76,7 @@ function OrderList() {
         <div className="mx-auto max-w-3xl">
             <PageHeader
                 title="注文履歴"
-                description={`${orders.length} 件の注文`}
+                description={`${orders.length} 件の注文・${checkedAt} に確認`}
                 action={
                     <Button variant="outline" size="sm" onClick={handleLogout}>
                         <LogOut />
