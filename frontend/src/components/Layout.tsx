@@ -8,6 +8,7 @@ const LINKS = [
     { to: "/products", label: "商品", end: false },
     { to: "/cart", label: "カート", end: false },
     { to: "/orders", label: "注文履歴", end: false },
+    { to: "/clock", label: "時計", end: false },
 ];
 
 function Layout({ children }: { children: ReactNode }) {

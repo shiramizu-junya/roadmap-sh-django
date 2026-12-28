@@ -39,6 +39,7 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 # Application definition
 
 INSTALLED_APPS = [
+    "daphne",  # 追加: runserver を ASGI 版に替える。staticfiles より前に置く
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -81,6 +82,8 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+# 追加: ASGI で動かすときの入口。daphne の runserver は、こちらを使う
+ASGI_APPLICATION = "config.asgi.application"
 
 
 # Database
