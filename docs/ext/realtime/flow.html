@@ -120,6 +120,9 @@
     <button data-tab="poll">④ Polling（第2回）</button>
     <button data-tab="leak">⑤ 後片付けを忘れると（第2回）</button>
     <button data-tab="count">⑥ 通信の数を数える（第2回）</button>
+    <button data-tab="sse">⑦ SSE：道をつないだまま送る（第3回）</button>
+    <button data-tab="servers">⑧ WSGI と ASGI（第3回）</button>
+    <button data-tab="wait">⑨ 待ち方で、店が止まる（第3回）</button>
   </div>
   <div class="legend" id="legend">
     <span class="lg-front">ブラウザ ⇄ Django（Network タブに出る）</span>
@@ -201,6 +204,8 @@ const P = {
   dj:   { who: "Django", term: "runserver（localhost:8000）" },
   db:   { who: "台帳", term: "MySQL（shop_order）" },
   shop: { who: "お店の人", term: "管理画面・ターミナル" },
+  clk:  { who: "お客さん", term: "ブラウザ（/clock を開いている）" },
+  oth:  { who: "ほかのお客さん", term: "ブラウザ（/products を開く）" },
 };
 
 // kind: front = ブラウザ ⇄ Django / back = Django ⇄ 台帳 / human = お店の人の操作
@@ -318,8 +323,116 @@ const SCENES = {
     end: "<b>🤔 考えてみる</b>: StrictMode が「1回消して、もう1回作る」を試すのは、なぜでしょう？ 本番では試しをしません。それでも、別のページへ移ったときの (3) は本番でも起きます。",
   },
 
+  sse: {
+    lanes: ["clk", "dj"],
+    bands: [[1, 6], [9, 10]],
+    question: "<b>❓ この場面の問い</b>: ブラウザは1回しか聞いていないのに、なぜ時刻が何度も届くのか。<br>見る所: 青い矢印（聞く）の数と、緑の矢印（届く）の数。緑の帯は「まだ答えの途中」の間。",
+    memo0: { clk: "画面: --:--:--", dj: "開いている答え: 0" },
+    steps: [
+      { from: "clk", to: "dj", kind: "front", num: "(1)", label: "GET /api/clock/stream",
+        memo: { dj: "開いている答え: 1" },
+        title: "1回だけ聞く", what: "画面を開くと、ブラウザが道を開きます。中身は<b>ふつうの GET</b> です。",
+        term: "<code>EventSource</code> — SSE を受け取る、ブラウザの道具", where: "Network タブの <code>stream</code> の行", code: "<code>Clock.tsx</code> の <code>new EventSource(…)</code>" },
+      { from: "dj", to: "clk", kind: "push", num: "(2)", label: "200 text/event-stream（見出しだけ）",
+        title: "答えの見出しだけ先に返す", what: "Django は「これから出来事を流します」という見出しを返します。本文は<b>まだ終わっていません</b>。",
+        term: "<code>Content-Type: text/event-stream</code>", where: "行をクリック → Headers", code: "<code>StreamingHttpResponse(…, content_type=\"text/event-stream\")</code>" },
+      { from: "dj", to: "clk", kind: "push", num: "(3)", label: "data: 14:05:20 ＋ 空の行",
+        memo: { clk: "画面: 14:05:20" },
+        title: "1通目が届く", what: "答えの本文の<b>1つめのかけら</b>です。空の行が「ここで1通おわり」の印です。",
+        term: "イベント（event）— 流れてくる1通", where: "行をクリック → EventStream", code: "<code>ticks()</code> の <code>yield</code>" },
+      { at: "dj", kind: "self ok", num: "", label: "1秒待つ（答えは終わっていない）",
+        title: "待つ", what: "1秒待ちます。この間も道はつながったままです。待っている間、Django は<b>ほかのお客さんの仕事</b>ができます（→ ⑨）。",
+        where: "見えない", code: "<code>await asyncio.sleep(1)</code>" },
+      { from: "dj", to: "clk", kind: "push", num: "(4)", label: "data: 14:05:21 ＋ 空の行",
+        memo: { clk: "画面: 14:05:21" },
+        title: "2通目が届く", what: "ブラウザは<b>聞き直していません</b>。(1) の答えの続きが届いただけです。",
+        where: "EventStream に1行増える。<code>stream</code> の行は増えない", code: "<code>source.onmessage</code>" },
+      { from: "dj", to: "clk", kind: "push", num: "", label: "data: 14:05:22 ＋ 空の行",
+        memo: { clk: "画面: 14:05:22" },
+        title: "ずっと続く", what: "「送る → 待つ」をくり返します。答えは終わらないので、行の Time は決まりません。" },
+      { at: "dj", kind: "self stop", num: "(5)", label: "runserver が再起動する",
+        memo: { clk: "画面: 14:05:22 ← 止まった", dj: "開いている答え: 0" }, wrong: ["clk"],
+        title: "道が切れる", what: "コードを保存すると runserver が再起動し、道が切れます。実務では、サーバーの入れ替えや電波の切れ目で起きます。",
+        where: "画面の札が「切れている」になる", code: "<code>source.onerror</code>" },
+      { at: "clk", kind: "self", num: "", label: "約3秒待って、自分でつなぎ直す",
+        title: "ブラウザが勝手にやる", what: "つなぎ直しのコードは、どこにも書いていません。<code>EventSource</code> が<b>もともと持っている</b>働きです。",
+        term: "自動再接続（reconnection）" },
+      { from: "clk", to: "dj", kind: "front", num: "(6)", label: "GET /api/clock/stream（2回目）",
+        memo: { dj: "開いている答え: 1" },
+        title: "もう一度聞く", what: "ここで初めて、2回目の「聞く」が出ます。", where: "Network タブに <code>stream</code> の行が1本増える" },
+      { from: "dj", to: "clk", kind: "push", num: "", label: "200 text/event-stream",
+        title: "また道が開く", what: "新しい答えが始まりました。" },
+      { from: "dj", to: "clk", kind: "push", num: "", label: "data: 14:05:26 ＋ 空の行",
+        memo: { clk: "画面: 14:05:26" },
+        title: "時刻が戻ってくる", what: "切れていた間の 23〜25 秒の分は届きません。時計なら困りませんが、<b>取りこぼすと困る知らせ</b>もあります（→ 第6回）。" },
+    ],
+    end: "<b>🤔 考えてみる</b>: Django は「聞かれずに話しかけた」のでしょうか？ それとも「1回の質問に、とても長く答えている」のでしょうか？",
+  },
+
+  servers: {
+    lanes: ["clk", "dj"],
+    question: "<b>❓ この場面の問い</b>: 同じ <code>ticks()</code> なのに、daphne なしの runserver（WSGI）では何も届かない。なぜか。<br>見る所: 前半（WSGI）の Django の「中身」に、送れない時刻がたまっていくところ。",
+    memo0: { clk: "届いた数: 0", dj: "動かし方: WSGI／手元にためた数: 0" },
+    steps: [
+      { from: "clk", to: "dj", kind: "front", num: "WSGI", label: "GET /api/clock/stream",
+        title: "WSGI の runserver に聞く", what: "<code>--noasgi</code> を付けて動かした、今までの runserver です。",
+        term: "WSGI（Web Server Gateway Interface）— Python の Web の、昔からの受け渡しの決まり。1つの係が、1つの答えを最後まで受け持つ" },
+      { at: "dj", kind: "self", num: "", label: "ticks() を最後まで読み切ろうとする",
+        memo: { dj: "動かし方: WSGI／手元にためた数: 1、2、3…" },
+        title: "全部そろうのを待つ", what: "WSGI は <code>async</code> の「少しずつ出す」に対応していません。Django はしかたなく、<b>全部読み切ってから</b>送ろうとします。",
+        where: "ターミナルに <code>must consume asynchronous iterators</code> の警告" },
+      { at: "dj", kind: "self stop", num: "✕", label: "ticks() は終わらないので、送れない",
+        memo: { dj: "動かし方: WSGI／手元にためた数: 増え続ける", clk: "届いた数: 0" }, wrong: ["clk"],
+        title: "1通も届かない", what: "<code>while True</code> に終わりはありません。だから、送る番も来ません。", where: "<code>curl</code> に何も出ない" },
+      { from: "clk", to: "dj", kind: "front", num: "ASGI", label: "GET /api/clock/stream",
+        memo: { dj: "動かし方: ASGI（daphne）／手元にためた数: 0" },
+        title: "daphne の runserver に聞く", what: "ここからは、<code>daphne</code> を入れた今の runserver です。",
+        term: "ASGI（Asynchronous Server Gateway Interface）— 長く続くやり取りも扱える、新しい受け渡しの決まり", where: "起動の表示 <code>Starting ASGI/Daphne …</code>", code: "<code>settings.py</code> の <code>\"daphne\"</code> と <code>ASGI_APPLICATION</code>" },
+      { from: "dj", to: "clk", kind: "push", num: "", label: "data: 14:05:20（出たらすぐ送る）",
+        memo: { clk: "届いた数: 1" },
+        title: "出るたびに送る", what: "ASGI は、答えを<b>かけらごと</b>に受け渡しできます。<code>yield</code> されたら、すぐ送ります。" },
+      { from: "dj", to: "clk", kind: "push", num: "", label: "data: 14:05:21（出たらすぐ送る）",
+        memo: { clk: "届いた数: 2" },
+        title: "次もすぐ送る", what: "ためないので、終わりのない答えでも困りません。" },
+    ],
+    end: "<b>🤔 考えてみる</b>: 変えたのは <code>ticks()</code> ではなく、Django を動かす入れ物のほうでした。ふつうの API（<code>/api/orders</code>）は、どちらの入れ物でも動くでしょうか？",
+  },
+
+  wait: {
+    lanes: ["clk", "dj", "oth"],
+    question: "<b>❓ この場面の問い</b>: 1秒待つ書き方が2つあります。<code>await asyncio.sleep(1)</code> と <code>time.sleep(1)</code>。ほかのお客さんには、どう違って見えるか。<br>見る所: 右の「ほかのお客さん」が、返事をもらえるか。",
+    memo0: { clk: "", dj: "待ち方: await asyncio.sleep(1)", oth: "画面: まだ" },
+    steps: [
+      { from: "dj", to: "clk", kind: "push", num: "良い", label: "data: 14:05:20",
+        title: "1通送る", what: "時計のお客さんに、1通送りました。" },
+      { at: "dj", kind: "self ok", num: "", label: "「1秒たったら呼んで」と頼み、手を空ける",
+        title: "待つ間、手が空く", what: "Django の <code>async</code> の仕事は、<b>1人の店員</b>が順番に回しています。<code>await</code> は「待つ間、ほかの仕事をしてよい」の印です。",
+        term: "イベントループ（event loop）— 1人で多くの仕事を回す店員", code: "<code>await asyncio.sleep(1)</code>" },
+      { from: "oth", to: "dj", kind: "front", num: "", label: "GET /api/products",
+        title: "ほかのお客さんが来る", what: "待っている間に、商品一覧を見たい人が来ました。" },
+      { from: "dj", to: "oth", kind: "front", num: "", label: "200 商品一覧",
+        memo: { oth: "画面: 商品一覧" },
+        title: "すぐ返せる", what: "手が空いているので、すぐ返せます。", where: "数十ミリ秒で返る" },
+      { from: "dj", to: "clk", kind: "push", num: "", label: "data: 14:05:21",
+        title: "1秒たって、時計に戻る", what: "1秒たったので、時計のお客さんに続きを送ります。" },
+      { at: "dj", kind: "self stop", num: "悪い", label: "time.sleep(1): 店員が立ったまま寝る",
+        memo: { dj: "待ち方: time.sleep(1)", oth: "画面: まだ" },
+        title: "手を空けずに待つ", what: "<code>time.sleep(1)</code> は、店員ごと1秒止めます。しかも <code>ticks()</code> の中に手を空ける所（<code>await</code>）が無いので、起きてもすぐ次の <code>sleep</code> に入ります。",
+        term: "ブロックする（blocking）", code: "<code>time.sleep(1)</code>" },
+      { from: "oth", to: "dj", kind: "front", num: "", label: "GET /api/products",
+        memo: { oth: "画面: 読み込み中のまま" }, wrong: ["oth"],
+        title: "ほかのお客さんが来る", what: "店員が寝ているので、だれも受け取りません。" },
+      { at: "dj", kind: "self stop", num: "✕", label: "だれにも返せない（時計にも届かない）",
+        memo: { clk: "画面: 止まったまま", oth: "画面: 読み込み中のまま" }, wrong: ["oth", "clk"],
+        title: "店ごと止まる", what: "時計を開いた人が<b>1人</b>いるだけで、サイト全体が止まります。「送る」仕事も同じ店員がするので、時計の時刻も届きません。",
+        where: "Network タブで、どの行も (pending) のまま" },
+    ],
+    end: "<b>🤔 考えてみる</b>: 見た目は同じ「1秒待つ」です。<code>async def</code> の中で、ほかに店員を止めてしまいそうなものは何でしょう？（ヒント: 時間がかかる仕事）",
+  },
+
   goal: {
     lanes: ["you", "dj", "db", "shop"],
+    bands: [[0, 5]],
     question: "<b>❓ この場面の問い</b>（予告。第4回で作る形）: お客さんの画面を、再読み込みなしで「発送済み」にするには、① の流れのどこを変えればよいか。<br>見る所: 緑の帯（つないだままの道）と、(2) のあと Django が<b>自分から</b>送る緑の矢印。",
     memo0: { you: "画面: 注文3（確定）", dj: "つながっている人: なし", db: "注文3: 確定", shop: "" },
     steps: [
@@ -399,11 +512,13 @@ function draw() {
     el("text", { x: x[id], y: 45, "text-anchor": "middle", class: "term" }, g, P[id].term);
   });
 
-  // つないだままの道（goal の場面だけ）: (1) から最後まで、お客さんと Django の間に帯を引く
-  if (tab === "goal") {
-    const y1 = top + 26 + 6, y2 = top + rowH * (scene.steps.length - 1) + 32;
-    if (showAll || cur >= 0) el("rect", { x: x.you, y: y1, width: x.dj - x.you, height: y2 - y1, class: "openline", style: "stroke:none; fill: var(--push)" }, svg);
-  }
+  // つないだままの道: bands の [始まりの歩, 終わりの歩] のあいだ、お客さんと Django の間に帯を引く
+  (scene.bands || []).forEach(([a, b]) => {
+    if (!showAll && cur < a) return;
+    const y1 = top + rowH * a + 32, y2 = top + rowH * b + 32;
+    const x1 = x[scene.lanes[0]];
+    el("rect", { x: x1, y: y1, width: x.dj - x1, height: y2 - y1, class: "openline", style: "stroke:none; fill: var(--push)" }, svg);
+  });
 
   scene.steps.forEach((s, i) => {
     const y = top + rowH * i + 26;
