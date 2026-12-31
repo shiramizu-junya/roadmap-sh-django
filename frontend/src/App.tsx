@@ -7,6 +7,7 @@ import OrderList from "./pages/OrderList";
 import PostDetail from "./pages/PostDetail";
 import PostList from "./pages/PostList";
 import ProductList from "./pages/ProductList";
+import CountDown from "./pages/lab/Countdown";
 
 function App() {
     return (
@@ -20,6 +21,7 @@ function App() {
                     <Route path="/orders" element={<OrderList />} />
                     <Route path="/clock" element={<Clock />} />
                     <Route path="/login" element={<Login />} />
+                    <Route path="/lab/countdown" element={<CountDown />} />
                 </Routes>
             </Layout>
         </BrowserRouter>
