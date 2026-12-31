@@ -1,4 +1,4 @@
-import asyncio
+import time
 from collections.abc import AsyncIterator
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -17,8 +17,8 @@ def now_text() -> str:
 # つながっている間、1秒ごとに今の時刻を送り続ける
 async def ticks() -> AsyncIterator[str]:
     while True:
-        yield f"data: {now_text()}\n\n"
-        await asyncio.sleep(1)
+        yield f"data: {now_text()}\n\n"  # 1通ぶん。空の行が「ここで1通おわり」の印
+        time.sleep(1)
 
 
 # 時計の道を開く。答えを一度に返さず、ticks() が出す文字を、出るたびに送る
